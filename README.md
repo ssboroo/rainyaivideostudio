@@ -106,3 +106,9 @@ Password resets consume the reset token and update the password atomically, inva
 The production container supervises both the web process and movie worker. An unexpected exit of either shuts down the sibling and exits unsuccessfully so the platform can restart the entire service. Keep movie-generation feature flags disabled until their provider and final-media paths have been validated.
 
 Before paid launch, configure Wire credentials and the signed webhook, then verify one paid checkout and one failed-generation refund end to end. Configuration presence alone is not proof of provider availability.
+
+### December 2026 provider update
+
+The existing Higgsfield model catalog now includes Happy Wan (text/image), MiniMax H3 Highspeed (text/image), MAGI-2, Kling 4.0 and Kling 4.0 Flash. Documented endpoint schemas and list-rate credit quotes use the existing generation, status and refund flow. Model access still depends on the connected API account.
+
+ElevenLabs Audio Studio is available to admins at `/audio`. Set `ELEVENLABS_API_KEY` and `ELEVENLABS_AUDIO_ENABLED=true` in Railway server variables, then redeploy. It supports available account voices, Eleven v4/v4 Turbo/v3, Multilingual/Flash, SFX v3 and Music v2.5/v2, with playback and MP3 download. This opt-in admin-only feature charges the ElevenLabs provider balance directly; it does not charge RAVS customer credits or automatically merge audio into video. Do not enable it on a shared account until the provider budget and access limits are set. Keys must never be committed.

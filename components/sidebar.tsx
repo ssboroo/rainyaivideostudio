@@ -8,6 +8,7 @@ import {
   BadgeDollarSign,
   Boxes,
   Plug,
+  AudioLines,
   Clapperboard,
   Compass,
   Film,
@@ -55,6 +56,7 @@ const groups = [
       ["/studio#generations", "Бүтээлүүд", LayoutGrid],
       ["/billing", "Кредит", WalletCards],
       ["/integrations", "AI холболт", Plug],
+      ["/audio", "Audio Studio · ElevenLabs", AudioLines],
       ["/admin", "Удирдлага", ShieldCheck],
     ],
   },
@@ -86,7 +88,7 @@ export function Sidebar() {
         {groups.map((group) => (
           <div className="sideGroup" key={group.label}>
             <div className="sideLabel">{group.label}</div>
-            {group.items.filter(([href]) => href !== "/admin" || isAdmin).map(([href, label, Icon]) => (
+            {group.items.filter(([href]) => (href !== "/admin" && href !== "/audio") || isAdmin).map(([href, label, Icon]) => (
               <Link
                 key={label}
                 href={href}

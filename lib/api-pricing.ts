@@ -100,6 +100,27 @@ export function providerCostUsd(id: string, input: Record<string, unknown>): num
     const rate = id.includes('2.0') ? (resolution === '4k' ? 0.008 : 0.014) : (resolution === '1080p' ? 0.0234 : 0.0214);
     return tokens / 1000 * rate;
   }
+  // Official December 2026 list rates (no account-specific discounts).
+  if (/^alibaba\/happy-wan\/(text|image)-to-video$/.test(id)) {
+    if (!Number.isInteger(seconds) || seconds < 2 || seconds > 45) return unavailable();
+    return perSecond({'480p':.05,'720p':.10,'1080p':.20});
+  }
+  if (/^minimax\/h3-highspeed\/(text|image)-to-video$/.test(id)) {
+    if (!Number.isInteger(seconds) || seconds < 4 || seconds > 15) return unavailable();
+    return perSecond({'480p':.04,'768p':.06});
+  }
+  if (id === 'sand/magi-2/text-to-video') {
+    if (!Number.isInteger(seconds) || seconds < 4 || seconds > 30) return unavailable();
+    return perSecond({'1080p':.08});
+  }
+  if (id === 'kling-video/v4.0/text-to-video') {
+    if (!Number.isInteger(seconds) || seconds < 3 || seconds > 30) return unavailable();
+    return perSecond({'720p':.1257,'1080p':.1879});
+  }
+  if (id === 'kling-video/v4.0-flash/text-to-video') {
+    if (!Number.isInteger(seconds) || seconds < 3 || seconds > 20) return unavailable();
+    return perSecond({'720p':.094});
+  }
   if (id.startsWith('alibaba/wan-3.0-prime/')) return perSecond({'480p':.068,'720p':.14,'1080p':.28});
   if (id.startsWith('alibaba/wan-3.0/')) return perSecond({'480p':.05,'720p':.10,'1080p':.20});
   if (/^wan\/v2\.[67]\//.test(id)) return perSecond({'720p':.10,'1080p':.15});
