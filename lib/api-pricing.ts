@@ -45,6 +45,28 @@ export function providerCostUsd(id: string, input: Record<string, unknown>): num
   const seconds = input.duration === undefined ? NaN : Number(input.duration);
   const batch = Number(input.batch_size ?? input.num_images ?? 1);
   if (!Number.isSafeInteger(batch) || batch < 1 || batch > 100) return unavailable();
+  // Audited text/image inputs only. Do not apply these rates to video editing.
+  if (/^alibaba\/happy-wan-prime\/(text|image)-to-video$/.test(id)) {
+    if (!Number.isInteger(seconds)||seconds<2||seconds>45) return unavailable();
+    const r=String(input.resolution??'1080p');
+    if(input.dynamic_range!==undefined && (r!=='4k'||!['sdr','hdr'].includes(String(input.dynamic_range))))return unavailable();
+    const rate=r==='480p'?0.068:r==='720p'?0.14:r==='1080p'?0.28:r==='4k'?(input.dynamic_range==='hdr'?0.531:0.459):unavailable();
+    return seconds*rate;
+  }
+  if (/^kling-video\/v4\.5-preview\/(text|image)-to-video$/.test(id)) {
+    if (!Number.isInteger(seconds)||seconds<3||seconds>45) return unavailable();
+    if(input.resolution==='480p'&&input.draft===true)return seconds*.049;
+    if(input.resolution==='1080p'&&input.draft===false)return seconds*.197;
+    return unavailable();
+  }
+  // Muse offer ends at 00:00 UTC. Re-quote at reservation using the server clock.
+  if (id==='meta/muse-image-2.0/text-to-image'||/^meta\/muse-video-2\.0\/(text|reference)-to-video$/.test(id)){
+    const now=Date.now();
+    const discount=now>=Date.UTC(2026,11,22)&&now<Date.UTC(2027,0,1) ? .5 : 1;
+    if(id.includes('muse-image'))return ['1k','2k'].includes(resolution)&&batch===1 ? .02*discount:unavailable();
+    if(resolution!=='720p'||!Number.isInteger(seconds)||seconds<4||seconds>30)return unavailable();
+    return seconds*.08*discount;
+  }
   // The official Higgsfield pages publish the SAME list rates for the
   // three documented Genjutsu endpoints. Billing uses source video duration,
   // rounded UP to a whole second. The duration is authenticated against a
