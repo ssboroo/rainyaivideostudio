@@ -9,6 +9,8 @@ export function groupModelFamilies(input: RavsModel[]) {
 export function modelFamilyName(m:RavsModel){
  const id=m.modelId;
  const families:[RegExp,string][]=[
+  [/^meta\/muse-image-2\.0\//,'Muse Image 2.0'],[/^meta\/muse-video-2\.0\//,'Muse Video 2.0'],
+  [/^kling-video\/v4\.5-preview\//,'Kling 4.5 Preview'],[/^alibaba\/happy-wan-prime\//,'Happy Wan Prime'],
   [/^bytedance\/seedance-2\.5\//,'Seedance 2.5'],[/^bytedance\/seedance-2\.0\//,'Seedance 2.0'],
   [/^kling-video\/(v3\.0(?:-turbo)?\/|v3\/motion-control\/)/,'Kling 3.0'],
   [/^kling-video\/(v2\.6\/|motion-control\/)/,'Kling 2.6'],[/^kling-video\/v2\.5-turbo\//,'Kling 2.5'],

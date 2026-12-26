@@ -37,6 +37,12 @@ export function estimatePackContribution(priceMnt:number,credits:number) {
 export class PricingUnavailableError extends Error {}
 const unavailable = () => { throw new PricingUnavailableError('Энэ тохиргооны API өртгийг баталгаажуулж байна. Өөр загвар сонгоно уу.'); };
 export function providerCostUsd(id: string, input: Record<string, unknown>): number {
+  if (id==='alibaba/happy-wan-prime/reference-to-video'||id==='meta/muse-video-2.0/reference-to-video'||id==='meta/muse-image-2.0/edit') {
+    // Only image guides are supported. Never price video seconds as free references.
+    if (input.video_urls!==undefined||input.audio_urls!==undefined||input.video_url!==undefined) return unavailable();
+    const limit=id.startsWith('alibaba/')?50:id.includes('muse-image')?10:20;
+    if (!Array.isArray(input.image_urls)||input.image_urls.length<1||input.image_urls.length>limit) return unavailable();
+  }
   const live=liveProviderCostUsd(id,input);
   if(live!==null)return live;
   const resolution = String(input.resolution || '720p').toLowerCase();
@@ -46,7 +52,7 @@ export function providerCostUsd(id: string, input: Record<string, unknown>): num
   const batch = Number(input.batch_size ?? input.num_images ?? 1);
   if (!Number.isSafeInteger(batch) || batch < 1 || batch > 100) return unavailable();
   // Audited text/image inputs only. Do not apply these rates to video editing.
-  if (/^alibaba\/happy-wan-prime\/(text|image)-to-video$/.test(id)) {
+  if (/^alibaba\/happy-wan-prime\/(text|image|reference)-to-video$/.test(id)) {
     if (!Number.isInteger(seconds)||seconds<2||seconds>45) return unavailable();
     const r=String(input.resolution??'1080p');
     if(input.dynamic_range!==undefined && (r!=='4k'||!['sdr','hdr'].includes(String(input.dynamic_range))))return unavailable();
@@ -60,7 +66,7 @@ export function providerCostUsd(id: string, input: Record<string, unknown>): num
     return unavailable();
   }
   // Muse offer ends at 00:00 UTC. Re-quote at reservation using the server clock.
-  if (id==='meta/muse-image-2.0/text-to-image'||/^meta\/muse-video-2\.0\/(text|reference)-to-video$/.test(id)){
+  if (id==='meta/muse-image-2.0/edit'||id==='meta/muse-image-2.0/text-to-image'||/^meta\/muse-video-2\.0\/(text|reference)-to-video$/.test(id)){
     const now=Date.now();
     const discount=now>=Date.UTC(2026,11,22)&&now<Date.UTC(2027,0,1) ? .5 : 1;
     if(id.includes('muse-image'))return ['1k','2k'].includes(resolution)&&batch===1 ? .02*discount:unavailable();
