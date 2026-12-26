@@ -1,5 +1,8 @@
 "use client";
 
+import {TemplatePicker} from "./template-picker";
+import {curatedCreativeDemos,templateSettings,type CreativeDemo} from "../lib/creative-demo-library";
+import "./studio-refresh.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -93,6 +96,7 @@ export function StudioClient() {
   const [surface, setSurface] = useState<ModelKind | "all">("all");
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState((models.find(m=>m.modelId==="minimax/hailuo-2.3/standard/text-to-video") || models[0]).slug);
+  const [mobileModels,showModels]=useState(false);
   const [prompt, setPrompt] = useState("");
   const mongolianPromptReview=useMemo(()=>analyzeMongolianPrompt(prompt),[prompt]);
   const isQwenModel=selected==="qwen-image-3"||selected==="qwen-image-3-edit";
@@ -162,6 +166,8 @@ export function StudioClient() {
     return()=>{clearTimeout(handle);controller.abort();};
   },[quoteKey,apiNotReady,clipPending]);
   const group = params.get("group");
+  const linkedTemplate=curatedCreativeDemos.find(item=>item.id===params.get("template"));
+  const [chosen,setChosen]=useState<CreativeDemo|undefined>();
 
   const visibleModels = useMemo(() => {
     const needle = search.trim().toLowerCase();
@@ -179,7 +185,7 @@ export function StudioClient() {
 
   useEffect(() => {
 
-    const queryModel = params.get("model");
+    const queryModel = params.get("model")||linkedTemplate?.modelSlug;
     const querySurface = params.get("surface");
     if (queryModel && getModel(queryModel)) setSelected(queryModel);
     else if (group) {
@@ -187,22 +193,24 @@ export function StudioClient() {
       if (first) setSelected(first.slug);
     }
     if (querySurface === "video" || querySurface === "image" || querySurface === "workflow") setSurface(querySurface);
-  }, [group, params.get("model"), params.get("surface")]);
+  }, [group, params.get("model"), params.get("surface"),linkedTemplate]);
 
-  useEffect(()=>{const queryPrompt=params.get("prompt");if(queryPrompt)setPrompt(queryPrompt);},[params.get("prompt")]);
-  useEffect(()=>{try{const imported=sessionStorage.getItem("rainy_director_scene_prompt");if(imported&&imported.length<=3000){setPrompt(imported);sessionStorage.removeItem("rainy_director_scene_prompt");}}catch{}},[]);
+  useEffect(()=>{const queryPrompt=params.get("prompt")||linkedTemplate?.prompt;if(queryPrompt)setPrompt(queryPrompt);if(linkedTemplate)setChosen(linkedTemplate);},[params.get("prompt"),linkedTemplate]);
+  useEffect(()=>{try{const imported=sessionStorage.getItem("rainy_director_scene_prompt");if(!params.has("prompt")&&!linkedTemplate&&imported&&imported.length<=3000){setPrompt(imported);sessionStorage.removeItem("rainy_director_scene_prompt");}}catch{}},[]);
 
   useEffect(() => {
     const requestedDuration = params.has("duration") ? Number(params.get("duration")) : Number(model.parameters?.find(f=>f.name==="duration")?.default || model.minDuration || 5);
-    const safeDuration = Number.isFinite(requestedDuration) && model.minDuration && model.maxDuration
+    const safeDuration = Number.isInteger(requestedDuration) && model.minDuration && model.maxDuration
       ? Math.max(model.minDuration, Math.min(requestedDuration, model.maxDuration))
       : model.minDuration || 5;
-    const requestedAspect = params.get("aspect");
+    const requestedAspect = params.get("aspect")||(linkedTemplate?templateSettings(linkedTemplate).aspect:null);
     setDuration(model.durationOptions?.includes(safeDuration)===false ? model.durationOptions[0] : safeDuration);
     setResolution(params.get("resolution") && model.resolutions.includes(params.get("resolution")!) ? params.get("resolution")! : model.resolutions[0]);
     setAudio(Boolean(model.parameters?.find(f=>f.name==="generate_audio")?.default ?? (model.parameters?.find(f=>f.name==="sound")?.default !== "off" && model.parameters?.find(f=>f.name==="keep_original_sound")?.default !== "no")));
     setAspect(requestedAspect && model.aspectRatios.includes(requestedAspect) ? requestedAspect : model.aspectRatios[0]);
     setModelOptions({});
+  }, [selected, params.get("duration"), params.get("aspect"), params.get("resolution"),linkedTemplate]);
+  useEffect(()=>{
     setImageUrl("");
     setVideoUrl("");
     setClipToken("");
@@ -212,14 +220,16 @@ export function StudioClient() {
     setPresets([]);
     setPresetError("");
     setMessage("");
+    const abort=new AbortController();
     if (model.slug === "genjutsu-restyle" || model.modelId.startsWith("marketing-studio/image")) {
       const presetKind = model.slug === "genjutsu-restyle" ? "restyle" : "marketing";
-      fetch("/api/catalog/presets?kind="+presetKind)
+      fetch("/api/catalog/presets?kind="+presetKind,{signal:abort.signal})
         .then((response) => (response.ok ? response.json() : null))
-        .then((data) => { const items=Array.isArray(data?.items)?data.items:[];setPresets(items);if(!items.length)setPresetError("Хэв маягийн жагсаалт түр боломжгүй байна. Өөр хэрэгсэл сонгоорой."); })
-        .catch(() => setPresetError("Хэв маяг ачаалж чадсангүй."));
+        .then((data) => { if(abort.signal.aborted)return;const items=Array.isArray(data?.items)?data.items:[];setPresets(items);if(!items.length)setPresetError("Хэв маягийн жагсаалт түр боломжгүй байна. Өөр хэрэгсэл сонгоорой."); })
+        .catch(() => {if(!abort.signal.aborted)setPresetError("Хэв маяг ачаалж чадсангүй.");});
     }
-  }, [selected, params.get("duration"), params.get("aspect"), params.get("resolution")]);
+    return ()=>abort.abort();
+  }, [selected]);
 
   async function load() {
     setHistoryLoading(true); setLoadError("");
@@ -354,11 +364,28 @@ export function StudioClient() {
     router.replace("/login");router.refresh();
   }
 
+  function applyTemplate(item:CreativeDemo){
+    if(uploading||busy)return;
+    const target=getModel(item.modelSlug);
+    if(!target?.apiVerified){setMessage("Энэ загвар түр боломжгүй байна.");return;}
+    const {aspect,duration}=templateSettings(item);
+    setSurface("all");setSearch("");showModels(false);
+    setPrompt(item.prompt);setChosen(item);setSelected(target.slug);
+    setAspect(target.aspectRatios.includes(aspect)?aspect:target.aspectRatios[0]);
+    setDuration(target.durationOptions?.[0]??duration);
+    setResolution(target.resolutions[0]);setModelOptions({});setMessage("");
+    const next=new URLSearchParams({model:target.slug,aspect,duration:String(duration)});
+    router.replace("/studio?"+next.toString(),{scroll:false});
+    requestAnimationFrame(()=>document.getElementById("studio-brief")?.focus());
+  }
+  const activeTemplate=chosen?.modelSlug===selected?chosen:undefined;
   function chooseModel(slug: string) {
+    if(uploading||busy)return;
+    setChosen(undefined);showModels(false);
     setSelected(slug);
     const next = new URLSearchParams(params.toString());
     next.set("model", slug);
-    next.delete("group");
+    next.delete("group");next.delete("template");next.delete("prompt");
     router.replace("/studio?" + next.toString(), { scroll: false });
   }
 
@@ -382,7 +409,8 @@ export function StudioClient() {
         </header>
 
         <div className="studioV2">
-          <aside className="modelBrowser">
+          <aside className={"modelBrowser"+(mobileModels?" expanded":"")}>
+            <button className="rpModelToggle" type="button" aria-expanded={mobileModels} onClick={()=>showModels(v=>!v)}><span>{model.name}</span><b>{mobileModels?"Хураах":"Загвар солих"}</b></button>
             <div className="browserHeader">
               <b>Загварууд</b>
               <span>{visibleModels.length}</span>
@@ -409,7 +437,7 @@ export function StudioClient() {
                     <b>{modelVariantLabel(item)}</b>
                     <small>{item.apiVerified ? resolutionLabel(item) : "Параметр нягталж байна"}</small>
                   </div>
-                  <span>Тохиргоогоор тооцно</span>
+                  <span>{selected===item.slug?"Сонгосон":item.apiVerified?"":"Түр хүлээгдэж байна"}</span>
                 </button>
               )}/>
               {!visibleModels.length && <div className="browserEmpty">Тохирох загвар олдсонгүй.</div>}
@@ -426,14 +454,15 @@ export function StudioClient() {
               <div className="estimateBadge"><span>Кредитийн тооцоо</span><b>{apiNotReady ? "API бэлэн биш" : clipPending ? "Клип бэлтгэнэ үү" : pricingPending ? "Сервер үнэ бодож байна…" : pricingError ? "Үнэ баталгаажаагүй" : `${cost.toLocaleString("mn-MN")} кредит`}</b></div>
             </div>
 
+            <TemplatePicker disabled={busy||uploading} onApply={applyTemplate}/>
             <div className="composerPanel">
               <div className="composerMode">
-                <div><b>{model.name}</b><small>{model.capabilities?.join(" · ")}</small></div>
+                <div><b>{activeTemplate?.title||"Бүтээлийн тайлбар"}</b><small>{activeTemplate?(model.supportsVideo?"Эх видео, жишиг зургаа оруулна уу":model.supportsImage?"Эх зургаа оруулна уу":"Тайлбарыг өөрийн санаанд тохируулна уу"):model.capabilities?.join(" · ")}</small></div>
                 <a className="outlineIcon" href="#studio-settings" aria-label="Үүсгэлтийн тохиргоо"><SlidersHorizontal size={15}/></a>
               </div>
 
               <textarea
-                value={prompt}
+                id="studio-brief" aria-label="Бүтээлийн тайлбар" value={prompt}
                 onChange={(event) => setPrompt(event.target.value)}
                 placeholder={isQwenModel
                   ? qwenPurpose==="edit"
@@ -610,7 +639,7 @@ export function StudioClient() {
             <ModelExamples model={model} onUsePrompt={setPrompt} />
             <section id="generations" className="generationSection">
               <div className="historyHead">
-                <div><small>GENERATIONS</small><h2>Миний бүтээлүүд</h2></div>
+                <div><small>ТҮҮХ</small><h2>Миний бүтээлүүд</h2></div>
                 <button className="ghost" onClick={load}><RefreshCw size={14} /> Шинэчлэх</button>
               </div>
 

@@ -1,0 +1,25 @@
+.studioShell .rpModelToggle{display:none}
+.studioShell .workspaceTop{gap:14px;margin-bottom:12px;align-items:center}
+.studioShell .workspaceTop h1{font-size:clamp(20px,2.2vw,31px);line-height:1.2;letter-spacing:-.03em;margin:7px 0}
+.studioShell .workspaceTop p{max-width:58ch;color:#b5b5bc;font-size:13px;line-height:1.5}
+.studioShell .composerPanel{border-radius:20px;border:1px solid #353539;background:linear-gradient(150deg,#1c1c20,#101012 75%);box-shadow:0 14px 44px #0003}
+.studioShell .composerPanel:focus-within{border-color:#776d39}
+.studioShell #studio-brief{font-size:15px;line-height:1.65;min-height:138px;scroll-margin:120px;resize:vertical}
+.studioShell .modelBrowser .modelItem.active{box-shadow:inset 3px 0 #ffe34d;background:#292719}
+.studioShell .modelBrowser .modelItem>span:empty{display:none}
+.studioShell .modelBrowser .modelItem.active>span{color:#ffe34d}
+.studioShell .modelSearch input{min-width:0}
+.studioShell .estimateBadge{font-variant-numeric:tabular-nums;flex-shrink:0}
+@media(max-width:1000px){
+.studioShell .studioV2{grid-template-columns:minmax(0,1fr)}
+.studioShell .modelBrowser{position:static;height:auto;overflow:visible;border:0;padding:10px 12px}
+.studioShell .modelBrowser:not(.expanded)>:not(.rpModelToggle){display:none}
+.studioShell .rpModelToggle{display:flex;justify-content:space-between;align-items:center;width:100%;border:1px solid #36363a;border-radius:12px;background:#161619;color:#eee;gap:12px;padding:12px;font-size:13px;min-height:46px}
+.studioShell .rpModelToggle b{color:#ffe34d;white-space:nowrap}
+.studioShell .modelBrowser .modelList{max-height:40dvh;overflow:auto}
+.studioShell .workspaceTop p,.studioShell .workspaceTop .modelCrumb{display:none}
+.studioShell .workspaceTop{display:flex;flex-wrap:wrap}
+.studioShell .workspaceTop h1{font-size:18px}
+.studioShell .creativeWorkspace{padding:10px 12px 36px}
+.studioShell #studio-brief{font-size:16px}
+}

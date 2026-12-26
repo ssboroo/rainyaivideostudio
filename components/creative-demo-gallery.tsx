@@ -9,7 +9,7 @@ import "./creative-demo-gallery.css";
 type Surface="trends"|"home"|"cinema"|"marketing"|"influencer"|"apps"|"video-guide";
 const categoryLabels:Record<DemoCategory,string>={effects:"Эффект",genjutsu:"Genjutsu",cinema:"Кино",marketing:"Зар · Бүтээгдэхүүн",influencer:"AI дүр"};
 const surfaces:Record<Surface,{title:string;hint:string;categories:DemoCategory[];limit:number}>={
- trends:{title:"Higgsfield видео санаа · тоглуулж үз",hint:"Тоглох боломжтой жишээ, Монгол prompt, өөрийн модель руу шилжих үйлдэл.",categories:["effects","genjutsu","cinema","marketing","influencer"],limit:100},
+ trends:{title:"Видео загварын сан",hint:"Жишээг үзээд загвараа сонгоно уу. Студид тайлбараа засаж, өөрийн материалаа нэмээрэй.",categories:["effects","genjutsu","cinema","marketing","influencer"],limit:100},
  home:{title:"Тренд видео · жишгээр нь бүтээ",hint:"Бичлэгийг сайтдаа тоглуулж, Монгол prompt-оор өөрийн хувилбарыг эхлүүл.",categories:["effects","genjutsu","cinema","marketing","influencer"],limit:8},
  cinema:{title:"Кино кадрын жишээ",hint:"Камер, дүр, орчны хөдөлгөөнийг үзээд киноны prompt-ыг өөртөө тохируул.",categories:["cinema","effects"],limit:6},
  marketing:{title:"Зар ба бүтээгдэхүүний жишээ",hint:"Бүтээгдэхүүний видео сурталчилгааны санааг тоглуулж, брэндийн prompt ав.",categories:["marketing","effects"],limit:6},
@@ -22,11 +22,11 @@ function normalizeImported(input:ImportedDemo):CreativeDemo|null {
  if(!input||typeof input.id!=="string"||typeof input.title!=="string"||typeof input.videoUrl!=="string")return null;
  try{
   const video=new URL(input.videoUrl),source=new URL(input.sourceUrl);
-  if(video.protocol!=="https:"||source.protocol!=="https:"||!["higgsfield.ai","www.higgsfield.ai"].includes(source.hostname))return null;
+  if(video.protocol!=="https:"||source.protocol!=="https:"||!["higgsfield.ai","www.higgsfield.ai","open.higgsfield.ai"].includes(source.hostname))return null;
   // Imported media is published only via the admin's reviewed Higgsfield pipeline.
   if(video.username||video.password||video.port||source.username||source.password)return null;
   const c=["effects","genjutsu","cinema","marketing","influencer"].includes(input.category)?input.category as DemoCategory:"effects";
-  const hints={effects:"seedance-2-5-image",genjutsu:"genjutsu-motion",cinema:"seedance-2-5",marketing:"marketing-studio",influencer:"ai-influencer"} as const;
+  const hints={effects:"seedance-2-5-image",genjutsu:"genjutsu-motion",cinema:"seedance-2-5",marketing:"seedance-2-5-image",influencer:"seedance-2-5-image"} as const;
   const starter=getCreativePrompt(c==="marketing"?"product-ad":c==="influencer"?"ai-character":c==="genjutsu"?"motion-transfer-1":c==="cinema"?"world-morphing":"eyes-in");
   return{id:"admin-"+input.id.slice(0,80),title:input.title.slice(0,130),description:"Админ баталгаажуулж нэмсэн видео. Тайлбар нь жишиг санаа бөгөөд эх видеоны яг анхны prompt биш.",category:c,videoUrl:video.toString(),sourceUrl:source.toString(),poster:"",badge:"ШИНЭ ЖИШЭЭ",modelSlug:hints[c],prompt:starter.prompt,use:categoryLabels[c],isImported:true};
  }catch{return null;}
@@ -34,7 +34,7 @@ function normalizeImported(input:ImportedDemo):CreativeDemo|null {
 function PromptCopy({prompt}:{prompt:string}){
  const[copied,setCopied]=useState(false);
  return <button type="button" className="creativeCopyButton" onClick={async()=>{try{await navigator.clipboard.writeText(prompt);setCopied(true);}catch{setCopied(false);}}}>
- {copied?<Check size={14}/>:<ClipboardCopy size={14}/>} {copied?"Хууллаа":"Prompt хуулах"}
+ {copied?<Check size={14}/>:<ClipboardCopy size={14}/>} {copied?"Хууллаа":"Тайлбар хуулах"}
  </button>;
 }
 function ExampleCard({item}:{item:CreativeDemo}){
@@ -53,14 +53,14 @@ function ExampleCard({item}:{item:CreativeDemo}){
      <p>{item.description}</p>
      <div className="creativeDemoUsage"><span>Хэрэглэх санаа</span>{item.use}</div>
      <details className="creativeDemoPrompt">
-       <summary>Монгол жишиг prompt <span>Дэлгэх ↗</span></summary>
+       <summary>Загварын тайлбар <span>Дэлгэх ↗</span></summary>
        <p>{item.prompt}</p>
        <button type="button" className="creativeCopyButton" onClick={copyPrompt}>
-        {copied?<Check size={14}/>:<ClipboardCopy size={14}/>} {copied?"Хууллаа":"Prompt хуулах"}
+        {copied?<Check size={14}/>:<ClipboardCopy size={14}/>} {copied?"Хууллаа":"Тайлбар хуулах"}
        </button>
      </details>
      <div className="creativeDemoActions">
-       <Link href={studioDemoHref(item)} className="creativeDemoPrimary">Studio-д ашиглах <ArrowRight size={15}/></Link>
+       <Link prefetch={false} href={studioDemoHref(item)} className="creativeDemoPrimary">Загвар ашиглах <ArrowRight size={15}/></Link>
        <a href={item.sourceUrl} target="_blank" rel="noopener noreferrer" aria-label={item.title+" — албан эх сурвалж"} className="creativeDemoSource">Эх сурвалж <ArrowUpRight size={14}/></a>
      </div>
    </div>
@@ -74,7 +74,7 @@ export function CreativeDemoGallery({surface="trends",compact=false}:{surface?:S
  useEffect(()=>{
   let mounted=true;
   fetch("/api/demos",{cache:"no-store"}).then(r=>r.ok?r.json():null).then((body:{items?:ImportedDemo[]}|null)=>{
-   if(mounted&&Array.isArray(body?.items))setAdded(body.items.slice(0,100).map(normalizeImported).filter((v):v is CreativeDemo=>v!==null));
+   if(mounted&&Array.isArray(body?.items))setAdded(body.items.map(normalizeImported).filter((v):v is CreativeDemo=>v!==null));
   }).catch(()=>{});
   return()=>{mounted=false;};
  },[]);
@@ -87,9 +87,9 @@ export function CreativeDemoGallery({surface="trends",compact=false}:{surface?:S
  const scoped=useMemo(()=>all.filter(v=>config.categories.includes(v.category)),[all,config.categories]);
  const searched=scoped.filter(item=>(category==="all"||item.category===category)
   &&(item.title+" "+item.description+" "+item.use+" "+item.prompt+" "+item.badge).toLowerCase().includes(search.trim().toLowerCase()));
- const visible=compact?scoped.slice(0,config.limit):searched.slice(0,100);
+ const visible=compact?scoped.slice(0,config.limit):searched;
  const categories=config.categories.filter(cat=>scoped.some(item=>item.category===cat));
- const latest=recentHiggsfieldIdeas.filter(idea=>config.categories.includes(idea.category));
+ const latest=recentHiggsfieldIdeas.filter(idea=>config.categories.includes(idea.category)&&!scoped.some(d=>d.id===idea.id));
  return <section className={"productSection creativeDemoSection "+(compact?"creativeDemoCompact":"creativeDemoFull")}>
    <div className="sectionTitleRow creativeDemoHeader">
     <div><small>ТӨЛБӨРГҮЙ ЖИШЭЭ ҮЗЭХ · HIGGSFIELD</small><h2>{config.title}</h2><p>{config.hint}</p></div>
@@ -111,6 +111,6 @@ export function CreativeDemoGallery({surface="trends",compact=false}:{surface?:S
         <a href={idea.official} target="_blank" rel="noopener noreferrer">Албан эх сурвалж <ArrowUpRight size={13}/></a>
       </article>)}</div>
    </div>}
-   <p className="creativeDemoDisclosure">Жишээ бичлэгүүдийг Higgsfield-ийн нийтэд нээлттэй медиа эх сурвалж болон админы зөвшөөрсөн видео сангаас тоглуулна. Монгол prompt нь RAINY-ийн шинэчилж бичсэн жишээ; ижил үр дүн, албан ёсны partnership эсвэл бүх preset RAVS-д шууд ажиллана гэж батлахгүй. Кредит зөвхөн Studio дээр баталсан генерацад зарцуулагдана.</p>
+   <p className="creativeDemoDisclosure">Жишээ бичлэгүүдийг Higgsfield-ийн нийтэд нээлттэй медиа эх сурвалж болон админы зөвшөөрсөн видео сангаас тоглуулна. Монгол тайлбарыг RAINY студи бэлтгэсэн. Кредит зөвхөн Studio дээр баталсан генерацад зарцуулагдана.</p>
  </section>;
 }

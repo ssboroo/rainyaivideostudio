@@ -1,0 +1,47 @@
+.rainyPicker{--sun:#ffe34d;--line:#323237;color:#fafafa;min-width:0;margin:0 0 18px}
+.rainyPicker button{color:inherit;cursor:pointer;border:0;background:transparent;font:inherit;display:flex;align-items:center;justify-content:center;gap:7px;padding:0;min-height:40px}
+.rainyPicker button:disabled{opacity:.5;cursor:default}
+.rainyPicker :focus-visible{outline:2px solid var(--sun);outline-offset:-2px}
+.rpBar,.rpName,.rpWindow header{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.rpBar button:first-child,.rpName{font-size:14px;font-weight:700}
+.rpBar button:last-child,.rpDetail small{color:#bdbdc6;font-size:12px;line-height:1.5}
+.rpBar span{color:var(--sun);font-size:11px}
+.rpRail{display:flex;gap:9px;overflow:auto;scrollbar-width:thin;scroll-snap-type:x proximity}
+.rpRail button,.rpGrid button{position:relative;isolation:isolate;border-radius:12px;overflow:hidden;background:linear-gradient(120deg,#35313c,#171b24);border:1px solid var(--line);text-align:left;min-width:0;aspect-ratio:1.35}
+.rpRail button{flex:1 0 115px;scroll-snap-align:start}
+.rpRail img,.rpGrid img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1;transition:transform .24s}
+.rpRail button:hover img,.rpGrid button:hover img{transform:scale(1.055)}
+.rpRail span,.rpGrid span:last-of-type{position:absolute;inset:auto 0 0;background:linear-gradient(transparent,#060609f5);padding:26px 9px 9px;font-size:12px;font-weight:650;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:white}
+.rpGrid svg{position:absolute;top:8px;right:8px;color:var(--sun)}
+.rpWindow{margin:auto;inset:0;width:min(1040px,96vw);max-width:96vw;max-height:94dvh;border:1px solid var(--line);border-radius:20px;color:white;background:#101014;padding:0;box-shadow:0 18px 80px #0009;overscroll-behavior:contain}
+.rpWindow::backdrop{background:#050509ce;backdrop-filter:blur(7px)}
+body:has(.rpWindow[open]){overflow:hidden}
+.rpWindow header{font-size:18px;padding:8px 18px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#101014;z-index:3}
+.rpWindow header button,.rpName button{width:40px;background:#25252c;border-radius:50%}
+.rpBody{display:grid;grid-template-columns:1.35fr 1fr;min-height:0}
+.rpBrowse,.rpDetail{min-width:0;display:flex;flex-direction:column;gap:12px;padding:18px}
+.rpBrowse{border-right:1px solid var(--line);height:min(690px,82dvh)}
+.rpBrowse label{display:flex;align-items:center;gap:8px;background:#1d1d24;border-radius:10px;padding:0 12px}
+.rpBrowse input{flex:1;min-width:0;padding:11px 0;background:none;color:white;border:0;font-size:14px}
+.rpBrowse nav{display:flex;gap:6px;overflow:auto;flex-shrink:0;scrollbar-width:thin}
+.rpBrowse nav button{white-space:nowrap;font-size:12px;padding:0 12px;min-height:36px;border-radius:20px;background:#25252c}
+.rpWindow button[aria-pressed=true]{background:var(--sun);color:#171511;border-color:var(--sun)}
+.rpGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;overflow:auto;align-content:start;scrollbar-width:thin}
+.rpGrid button[aria-pressed=true]{outline:2px solid var(--sun);outline-offset:-3px}
+.rpDetail{background:#16161b;gap:9px}
+.rpDetail .ravsDemoPlayer{width:100%;height:clamp(150px,34dvh,330px);position:relative;display:grid;place-items:center;background:black;border-radius:12px;overflow:hidden}
+.rpDetail .ravsDemoPlayer :is(img,video){position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.rpDetail .demoLoading,.rpDetail .demoError{position:relative;background:#111d;padding:10px;font-size:12px;pointer-events:none}
+.rpDetail .demoError{pointer-events:auto}
+.rpDetail textarea{width:100%;resize:vertical;min-height:100px;flex:1;border-radius:12px;border:1px solid #393941;background:#101014;padding:12px;color:#eee;font-size:14px;font-family:inherit;line-height:1.5}
+.rpDetail .rpApply{background:var(--sun);color:#171511;border-radius:12px;min-height:48px;font-size:14px;font-weight:750}
+@media(max-width:760px){
+.rpWindow{width:100%;max-width:100%;max-height:100dvh;border-radius:14px}
+.rpBody{display:block}.rpBrowse,.rpDetail{height:auto;padding:11px;gap:8px}
+.rpGrid{display:flex;overflow:auto;scroll-snap-type:x proximity}
+.rpGrid button{flex:0 0 116px;scroll-snap-align:start}
+.rpDetail .ravsDemoPlayer{height:24dvh}
+.rpDetail textarea{min-height:88px;font-size:16px}
+.rpBar button:first-child{font-size:12px}
+.rpDetail .rpApply{position:sticky;bottom:env(safe-area-inset-bottom,0px)}
+}
