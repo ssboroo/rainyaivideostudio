@@ -11,7 +11,9 @@ export function AuthForm({mode,returnTo,createSite=false}:{mode:"login"|"registe
   e.preventDefault();if(busy)return;setError("");
   if(register&&password!==confirm){setError("Нууц үг давтан оруулсан утгатай таарахгүй байна.");return;}
   setBusy(true);
-  try{const r=await fetch(`/api/auth/${mode}`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name,email,password})});const d=await r.json();if(!r.ok)throw new Error(d.error||"Үйлчилгээ түр боломжгүй байна.");if(register&&d.verificationRequired){setVerificationMessage(d.message||"Имэйлээ баталгаажуулна уу.");return;}router.replace(returnTo?.startsWith("/oauth/authorize?")?returnTo:createSite?"/create":"/studio");router.refresh();}
+  try{const r=await fetch(`/api/auth/${mode}`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name,email,password})});const d=await r.json();if(!r.ok)throw new Error(d.error||"Үйлчилгээ түр боломжгүй байна.");if(register&&d.verificationRequired){setVerificationMessage(d.message||"Имэйлээ баталгаажуулна уу.");return;}const template=new URLSearchParams(window.location.search).get("template");
+  const studio=template&&/^[a-z0-9-]{1,80}$/.test(template)?"/studio?template="+template:"/studio";
+  router.replace(returnTo?.startsWith("/oauth/authorize?")?returnTo:createSite?"/create":studio);router.refresh();}
   catch(e){setError(e instanceof Error?e.message:"Сүлжээний холболтоо шалгаад дахин оролдоно уу.");}finally{setBusy(false);}
  }
  async function resendVerification(){

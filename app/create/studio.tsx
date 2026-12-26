@@ -1,5 +1,7 @@
 'use client';
 import Link from 'next/link';
+import {TemplatePicker} from '../../components/template-picker';
+import {templateSettings} from '../../lib/creative-demo-library';
 import {ArrowUpRight,ArrowRight,Sparkles,ImagePlus,Clapperboard,AudioLines,Layers,Check,Film,CloudRain} from 'lucide-react';
 import {ProviderPromos} from './provider-promos';
 import {UploadedAsset,productPhoto,referenceFrames,uploadAsset} from './media-input';
@@ -46,6 +48,10 @@ export function CreateStudio(){
  <section className="createHero"><div className="createHeroCopy"><p className="createEyebrow"><span/> ТАНЫ САНАА. AI-ИЙН БҮТЭЭЛ.</p><h1>Санаанаас<br/><span>дэлгэц рүү.</span></h1><p className="createHeroDescription">Бүтээгдэхүүнээ танилцуулах дараагийн бичлэг.<br/>Зохиол, кино мэт кадр, Монгол дуу — нэг дор.</p><div className="createHeroActions"><a className="createHeroCta" href="#studio">Бичлэгээ бүтээх <ArrowUpRight size={20}/></a><span>Нэг бичлэг.<br/><b>Нэг удаагийн төлбөр.</b></span></div><div className="createHeroFeatures"><span><Check size={14}/> Storyboard-оо эхэлж харна</span><span><Check size={14}/> Үнийг төлөхөөс өмнө мэднэ</span></div></div><div className="createHeroVisual"><div className="createVisualLabel"><Sparkles size={14}/> VIDEO + VOICE <span>БҮТЭЭЛЧ ХОСЛОЛ</span></div><ProviderPromos/><div className="createVisualFoot"><span><Layers size={14}/> Хоёр технологи. Нэг бүтээл.</span><a href="#studio">Эхлэх <ArrowRight size={14}/></a></div></div></section>
  <section className="createStudioSection" id="studio"><div className="createStudioIntro"><div><p className="createEyebrow">CREATE WORKSPACE</p><h2>Дараагийн бүтээлээ эхлүүлье.</h2></div><span><Film size={15}/> 15–60 сек · MP4</span></div><ol className="createSteps" aria-label="Бичлэг бүтээх алхмууд">{['Санаа оруулах','Storyboard шалгах','Үнэ & төлбөр','Бичлэгээ авах'].map((label,i)=><li key={label} className={i===stage?'active':i<stage?'done':''} aria-current={i===stage?'step':undefined}><span>{i<stage?<Check size={14}/>:String(i+1).padStart(2,'0')}</span><b>{label}</b>{i<3?<ArrowRight size={14}/>:null}</li>)}</ol>
  <div className="createWorkspace"><section className="createCard"><div className="createCardHead"><span><Sparkles size={15}/> ТАНЫ САНАА</span><span className="createAiBadge">AI найруулагч</span></div><h2 className="createFormTitle">Юу бүтээмээр байна?</h2><p className="createFormDescription">Санаагаа өөрийн үгээр бич. Бид кадр бүрээр төлөвлөе.</p>
+ <TemplatePicker create disabled={busy||uploading||stage>0} onApply={item=>{
+   setBrief(item.prompt);setRatio(templateSettings(item).aspect);setProject(null);setId('');setError('');
+   requestAnimationFrame(()=>document.getElementById('brief')?.focus());
+ }}/>
  <label className="createSrOnly" htmlFor="brief">Юу бүтээмээр байна?</label><textarea disabled={busy||uploading} id="brief" maxLength={4000} value={brief} onChange={e=>{setBrief(e.target.value);setProject(null);setId('');}} placeholder="Жишээ: Монголын өглөөний кофены 30 секундийн сурталчилгаа. Дулаан өнгө, бодит дүрслэл, тайван Монгол дуу оруулалттай…"/>
  <div className="createExamples">{examples.map(example=><button type="button" key={example.label} disabled={busy||uploading} onClick={()=>{setBrief(example.text);setProject(null);setId('');}}><Sparkles size={12}/>{example.label}</button>)}</div>
  <div className="createFieldDivider"><span>Жишиг материал</span><small>Сонголтоор</small></div>
