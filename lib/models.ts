@@ -202,12 +202,18 @@ const existingModels: RavsModel[] = [
   },
 ];
 
+const imageLimits:Readonly<Record<string,number>>={
+ "meta/muse-image-2.0/edit":10,
+ "meta/muse-video-2.0/reference-to-video":20,
+ "alibaba/happy-wan-prime/reference-to-video":50,
+};
+const klingFrames="kling-video/v4.5-preview/image-to-video";
 function enrichModel(model:RavsModel):RavsModel {
  const spec=hfModelSpecs.find(s=>s.id===model.modelId);
  const fields=spec?.parameters||[];
  const field=(name:string)=>fields.find(f=>f.name===name);
  const duration=field("duration");
- const maxReferences=model.modelId.startsWith("marketing-studio/")?16:model.slug==="ai-influencer"?3:model.slug==="genjutsu-restyle"?5:model.slug==="qwen-image-3-edit"?3:model.maxReferences||8;
+ const maxReferences=imageLimits[model.modelId]||(model.modelId===klingFrames?2:0)||(model.modelId.startsWith("marketing-studio/")?16:model.slug==="ai-influencer"?3:model.slug==="genjutsu-restyle"?5:model.slug==="qwen-image-3-edit"?3:model.maxReferences||8);
  const ordered=(f:HfParameter|undefined,fallback:string[])=>f?.options?[(String(f.default)),...f.options].filter((x,i,a)=>f.options!.includes(x)&&a.indexOf(x)===i):typeof f?.default==="string"?[f.default]:fallback;
  return {...model,maxReferences,apiVerified:!!spec?.verified,badge:spec?.verified?model.badge:"API ШАЛГАЖ БАЙНА",apiReason:spec?.verified?"":"Энэ хувилбарын API баримт эсвэл холболтын шаардлага бүрэн баталгаажаагүй. Параметртэй өөр хувилбар сонгоно уу.",apiSource:spec?.source,parameters:fields,
   resolutions:ordered(field("resolution"),["auto"]),aspectRatios:ordered(field("aspect_ratio"),["auto"]),
@@ -216,14 +222,14 @@ function enrichModel(model:RavsModel):RavsModel {
   durationOptions:duration?.options?.map(Number),
   supportsImage:fields.some(f=>["image_url","image_urls","first_frame_url","start_image_url"].includes(f.name)),
   supportsVideo:fields.some(f=>["video_url","video_urls"].includes(f.name)),
-  supportsMultipleReferences:fields.some(f=>["image_urls","item_image_urls","video_urls","reference_urls"].includes(f.name)),
+  supportsMultipleReferences:model.modelId===klingFrames||fields.some(f=>["image_urls","item_image_urls","video_urls","reference_urls"].includes(f.name)),
   supportsAudio:fields.some(f=>["generate_audio","sound","keep_original_sound"].includes(f.name)),
   requiresPrompt:field("prompt")?.required||false};
 }
 // Keep stable website slugs; canonical endpoint IDs come from model-specific docs.
 export const models:RavsModel[]=[...existingModels.map(m=>({...m,modelId:m.slug==="genjutsu-motion"?"higgsfield/genjutsu/motion-transfer/v1.0":m.modelId})),
  ...hfModelSpecs.filter(s=>s.id!=="higgsfield/genjutsu/object-swap/v1.0"&&!existingModels.some(m=>(m.slug==="genjutsu-motion"?"higgsfield/genjutsu/motion-transfer/v1.0":m.modelId)===s.id)).map((s):RavsModel=>{
- const image=/text-to-image|image-to-image|soul|qwen|z-image|ideogram|recraft|grok-imagine-image|marketing-studio|ai-influencer/.test(s.id);
+ const image=s.id==="meta/muse-image-2.0/edit"||/text-to-image|image-to-image|soul|qwen|z-image|ideogram|recraft|grok-imagine-image|marketing-studio|ai-influencer/.test(s.id);
  return {slug:s.id.replace(/[^a-z0-9]+/gi,"-"),name:(s.id==="marketing-studio/image/flare"?"Marketing Studio 2.5 Flare":s.id==="marketing-studio/image/sunburst"?"Marketing Studio 2.5 Sunburst":s.name)+(/text-to-video/.test(s.id)&&!/text to video/i.test(s.name)?" · Текст → Видео":""),provider:"Higgsfield API",maker:({meta:"Meta",bytedance:"ByteDance",alibaba:"Alibaba",wan:"Alibaba",minimax:"MiniMax","kling-video":"Kling",lightricks:"Lightricks",higgsfield:"Higgsfield","higgsfield-ai":"Higgsfield","marketing-studio":"Higgsfield",xai:"xAI",ideogram:"Ideogram",recraft:"Recraft","z-image":"Z-Image"} as Record<string,string>)[s.id.split('/')[0]]||s.id.split('/')[0],modelId:s.id,kind:image?"image":/motion-control|motion-transfer|video-edit|video-extend|restyle|object-swap/.test(s.id)?"workflow":"video",group:image?"Зураг":/motion-control/.test(s.id)?"Motion":/video-edit|video-extend/.test(s.id)?"Видео засвар":"Видео",badge:s.verified?"API":"БАТАЛГААЖУУЛАХ",description:image?"Тайлбар, жишиг материалаар зураг бүтээх загвар.":"Тайлбар, жишиг материалаар видео бүтээх загвар.",pricingType:image?"flat":"second",creditRate:image?120:720,resolutions:["auto"],aspectRatios:["auto"],maxReferences:8};
  })].map(enrichModel);
 
@@ -282,12 +288,25 @@ export function buildProviderInput(model:RavsModel,raw:Record<string,unknown>){
  if(!model.apiVerified)throw new Error(model.apiReason||"Энэ загварын API холболтыг баталгаажуулж байна.");
  const extra=objectValue(raw.modelOptions);
  if(Array.isArray(raw.referenceUrls)&&raw.referenceUrls.length+(raw.imageUrl?1:0)>(model.maxReferences||8))throw new Error("Жишиг материалын тоо хэтэрсэн байна.");
+ if(imageLimits[model.modelId]||model.modelId===klingFrames){
+  const others=raw.referenceUrls??[];
+  if(!Array.isArray(others)||(model.modelId===klingFrames&&others.length>1))
+   throw new Error("Жишиг зургийн тоог шалгана уу.");
+  if(raw.videoUrl||raw.audioUrl||extra.video_urls||extra.audio_urls||raw.videoUrls||raw.audioUrls)
+   throw new Error("Энэ горим зөвхөн зураг авна.");
+  for(const value of [...(raw.imageUrl?[raw.imageUrl]:[]),...others]){
+   const parsed=url(value);
+   if(!parsed||!parsed.startsWith("https://")||new URL(parsed).username||new URL(parsed).password)
+    throw new Error("Жишиг зургийн HTTPS холбоос буруу байна.");
+  }
+ }
  const image=url(raw.imageUrl),video=url(raw.videoUrl),refs=urls(raw.referenceUrls,model.maxReferences||8);
  const candidates:Record<string,unknown>={
   prompt:typeof raw.prompt==="string"?(["qwen-image-3","qwen-image-3-edit"].includes(model.slug)?prepareQwenMongolianPrompt(raw.prompt,model.slug==="qwen-image-3-edit"?"edit":"create"):raw.prompt.trim()):undefined,
   duration:raw.duration===undefined?undefined:Number(raw.duration),resolution:raw.resolution,aspect_ratio:raw.aspectRatio,
   image_url:image,video_url:video,image_urls:[image,...refs].filter(Boolean),video_urls:video?[video]:[],reference_urls:[image,video,...refs].filter(Boolean),
   first_frame_url:image,start_image_url:image,
+  ...(model.modelId===klingFrames?{end_image_url:refs[0]}:{}),
   generate_audio:raw.generateAudio,sound:raw.generateAudio===undefined?undefined:raw.generateAudio?"on":"off",keep_original_sound:raw.generateAudio===undefined?undefined:raw.generateAudio?"yes":"no",
   preset_id:raw.presetId||undefined,
   brief:model.slug==="ai-influencer"&&typeof raw.prompt==="string"?raw.prompt.trim().slice(0,4000):undefined,

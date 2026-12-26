@@ -123,6 +123,8 @@ export function StudioClient() {
   const attempt = useRef<GenerationAttempt | null>(null);
 
   const model = getModel(selected) || models[0];
+  const lastFrame=model.modelId==="kling-video/v4.5-preview/image-to-video";
+  const refLimit=lastFrame?1:(model.maxReferences||16)-(imageUrl?1:0);
   const clipGenjutsu = ["genjutsu-motion","genjutsu-object","genjutsu-restyle"].includes(model.slug);
   const clipPending = clipGenjutsu && (!videoUrl || clipSeconds===null || !clipToken);
   const apiNotReady = !model.apiVerified;
@@ -265,6 +267,7 @@ export function StudioClient() {
 
   async function upload(file: File, kind: "image" | "video" | "ref") {
     if(uploading)return;
+    if(kind==="ref"&&refs.length>=refLimit)throw new Error("Зургийн дээд хязгаарт хүрсэн байна.");
     const allowed=["image/png","image/jpeg","image/webp","video/mp4"];
     if(!allowed.includes(file.type))throw new Error("PNG, JPG, WebP зураг эсвэл MP4 видео оруулна уу.");
     if(kind!=="video"&&!file.type.startsWith("image/"))throw new Error("Зураг оруулна уу.");
@@ -485,7 +488,7 @@ export function StudioClient() {
                     <span>{imageUrl ? "Эх зураг бэлэн" : "Эх зураг"}</span>
                     <input
                       type="file"
-                      disabled={uploading || providerHealth!=="ready"}
+                      disabled={uploading || providerHealth!=="ready" || (!imageUrl && refs.length>=(model.maxReferences||16))}
                       accept="image/png,image/jpeg,image/webp"
                       onChange={(event) => event.target.files?.[0] && upload(event.target.files[0], "image").catch((error) => setMessage(error.message))}
                     />
@@ -506,12 +509,12 @@ export function StudioClient() {
                 {model.supportsMultipleReferences && (
                   <label className="referenceSlot">
                     <Upload size={17} />
-                    <span>Жишиг зураг {refs.length}/{model.maxReferences || 16}</span>
+                    <span>{lastFrame?(refs.length?"Төгсгөлийн кадр бэлэн":"Төгсгөлийн кадр · сонголтоор"):"Жишиг зураг "+refs.length+"/"+refLimit}</span>
                     <input
                       type="file"
-                      disabled={uploading || providerHealth!=="ready"}
+                      disabled={uploading || providerHealth!=="ready" || refs.length>=refLimit}
                       accept="image/png,image/jpeg,image/webp"
-                      onChange={(event) => event.target.files?.[0] && upload(event.target.files[0], "ref").catch((error) => setMessage(error.message))}
+                      onChange={(event) => {const file=event.target.files?.[0];event.target.value="";if(file)void upload(file,"ref").catch((error)=>setMessage(error.message));}}
                     />
                   </label>
                 )}
@@ -531,6 +534,7 @@ export function StudioClient() {
               {clipGenjutsu && videoUrl && !clipToken && <p className="serviceState" role="status">Энэ эх видео Genjutsu-д бэлэн болоогүй. Эх MP4-гээ дээрх хэсгээр тайрч хугацааг серверээр баталгаажуулна уу.</p>}
               {clipGenjutsu && model.slug!=="genjutsu-motion" && <p className="serviceState" role="status">Энэ Genjutsu хувилбарт хамгийн багадаа 4 секундын эх видео шаардлагатай. {model.slug==="genjutsu-object"?"1–8 жишиг зураг оруулна уу.":"Одоогийн хэв маягийн preset сонгоно уу."}</p>}
               {presetError&&<p className="serviceState" role="status">{presetError}</p>}
+              {model.modelId.startsWith("kling-video/v4.5-preview/")&&<p className="serviceState">{resolution==="480p"?"480p ноорог үүсгэнэ. 1080p хувилбарын үнэ ороогүй.":"1080p видео шууд үүсгэнэ. Нооргийн төлбөр нэмэгдэхгүй."}</p>}
               <div className="inputPreview">{[imageUrl,...refs].filter(Boolean).map((url,index)=><div key={url+index}><img src={url} alt={`Жишиг зураг ${index+1}`}/><button aria-label="Жишиг зураг хасах" onClick={()=>imageUrl===url?setImageUrl(""):setRefs(current=>current.filter(value=>value!==url))}><X size={12}/></button></div>)}{videoUrl&&<button className="ghost" onClick={()=>{setVideoUrl("");setClipToken("");setClipSeconds(null);}}><Video size={14}/> Жишиг видео хасах</button>}</div>
               {presets.length > 0 && (
                 <select className="fullSelect" value={presetId} onChange={(event) => setPresetId(event.target.value)}>
@@ -540,7 +544,7 @@ export function StudioClient() {
               )}
 
               {apiNotReady&&<p className="serviceState" role="status">{model.name} одоогоор баталгаажсан API холболтгүй тул үүсгэлт хаалттай. Кредит зарцуулахгүй. {model.group==="Genjutsu"&&<Link href="/studio?model=genjutsu-motion">Genjutsu Motion Transfer сонгох →</Link>}</p>}
-              <details className="modelExtraSettings"><summary>Нэмэлт тохиргоо</summary><div className="modelApiFields">{(model.parameters||[]).filter(f=>(f.name!=="dynamic_range"||resolution==="4k")&&!["prompt","duration","resolution","aspect_ratio","image_url","video_url","image_urls","video_urls","reference_urls","first_frame_url","start_image_url","generate_audio","sound","keep_original_sound","preset_id"].includes(f.name)).map(f=><label key={f.name}><span>{parameterLabel(f.name)}{f.required?" *":""}</span><small>{parameterHelp(f)}</small>{f.options?<select value={String(modelOptions[f.name]??f.default??"")} onChange={e=>setModelOptions(o=>({...o,[f.name]:e.target.value===""?undefined:/integer|number/.test(f.type)?Number(e.target.value):e.target.value}))}>{f.default===undefined&&<option value="">Үндсэн горим</option>}{f.options.map(v=><option value={v} key={v}>{optionLabel(v)}</option>)}</select>:f.type.includes("boolean")?<input type="checkbox" checked={Boolean(modelOptions[f.name]??f.default)} onChange={e=>setModelOptions(o=>({...o,[f.name]:e.target.checked}))}/>:f.type.includes("array")||f.type.includes("object")?<textarea placeholder={f.type.includes("object")?"{}":"[]"} aria-label={parameterLabel(f.name)} onChange={e=>{try{const value=JSON.parse(e.target.value||"null");setModelOptions(o=>({...o,[f.name]:value}));}catch{setModelOptions(o=>({...o,[f.name]:e.target.value}));}}}/>:<input type={/integer|number/.test(f.type)?"number":"text"} min={f.minimum} max={f.maximum} maxLength={f.maxLength} value={String(modelOptions[f.name]??f.default??"")} onChange={e=>setModelOptions(o=>({...o,[f.name]:e.target.value===""?undefined:/integer|number/.test(f.type)?Number(e.target.value):e.target.value}))}/>}</label> )}</div></details>
+              <details className="modelExtraSettings"><summary>Нэмэлт тохиргоо</summary><div className="modelApiFields">{(model.parameters||[]).filter(f=>!(lastFrame&&f.name==="end_image_url")&&(f.name!=="dynamic_range"||resolution==="4k")&&!["prompt","duration","resolution","aspect_ratio","image_url","video_url","image_urls","video_urls","reference_urls","first_frame_url","start_image_url","generate_audio","sound","keep_original_sound","preset_id"].includes(f.name)).map(f=><label key={f.name}><span>{parameterLabel(f.name)}{f.required?" *":""}</span><small>{parameterHelp(f)}</small>{f.options?<select value={String(modelOptions[f.name]??f.default??"")} onChange={e=>setModelOptions(o=>({...o,[f.name]:e.target.value===""?undefined:/integer|number/.test(f.type)?Number(e.target.value):e.target.value}))}>{f.default===undefined&&<option value="">Үндсэн горим</option>}{f.options.map(v=><option value={v} key={v}>{optionLabel(v)}</option>)}</select>:f.type.includes("boolean")?<input type="checkbox" checked={Boolean(modelOptions[f.name]??f.default)} onChange={e=>setModelOptions(o=>({...o,[f.name]:e.target.checked}))}/>:f.type.includes("array")||f.type.includes("object")?<textarea placeholder={f.type.includes("object")?"{}":"[]"} aria-label={parameterLabel(f.name)} onChange={e=>{try{const value=JSON.parse(e.target.value||"null");setModelOptions(o=>({...o,[f.name]:value}));}catch{setModelOptions(o=>({...o,[f.name]:e.target.value}));}}}/>:<input type={/integer|number/.test(f.type)?"number":"text"} min={f.minimum} max={f.maximum} maxLength={f.maxLength} value={String(modelOptions[f.name]??f.default??"")} onChange={e=>setModelOptions(o=>({...o,[f.name]:e.target.value===""?undefined:/integer|number/.test(f.type)?Number(e.target.value):e.target.value}))}/>}</label> )}</div></details>
               <div className="composerBottom">
                 <div className="inlineSettings" id="studio-settings">
                   {model.minDuration && model.maxDuration && (

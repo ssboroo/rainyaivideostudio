@@ -1,0 +1,60 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {models,buildProviderInput} from '../lib/models.ts';
+import {providerCostUsd,quoteApiCredits} from '../lib/api-pricing.ts';
+import {modelMode} from '../lib/model-guides.ts';
+import {modelFamilyName} from '../lib/model-families.ts';
+const model=id=>models.find(m=>m.modelId===id);
+const imageUrl='https://example.org/start.png',last='https://example.org/end.png';
+const prompt='Өнгийг шинэчилж хэлбэрийг хадгал';
+for(const [id,n] of [['meta/muse-image-2.0/edit',10],['meta/muse-video-2.0/reference-to-video',20],['alibaba/happy-wan-prime/reference-to-video',50]]){
+ test(id+' validates the whole ordered set before charging',()=>{
+  const m=model(id),build=raw=>buildProviderInput(m,{prompt,...raw});
+  assert.equal(m.maxReferences,n);
+  const referenceUrls=Array.from({length:n-1},(_,i)=>'https://example.org/'+i+'.png');
+  const input=build({imageUrl,referenceUrls});
+  assert.deepEqual(input.image_urls,[imageUrl,...referenceUrls]);
+  assert.ok(quoteApiCredits(id,input)>0);
+  for(const raw of [{},{imageUrl,referenceUrls:[...referenceUrls,last]},{imageUrl,referenceUrls:['invalid']},{imageUrl,videoUrl:last},{imageUrl,modelOptions:{audio_urls:[last]}},{imageUrl:'https://user@example.org/x'}])assert.throws(()=>build(raw));
+  assert.throws(()=>providerCostUsd(id,{...input,video_urls:[last]}));
+  assert.throws(()=>providerCostUsd(id,{...input,image_urls:[]}));
+ });
+}
+test('Muse edit is one image and uses dated per-image rates',t=>{
+ const m=model('meta/muse-image-2.0/edit');
+ assert.equal(m.kind,'image');assert.equal(modelMode(m),'Зураг засварлах');
+ assert.equal(modelFamilyName(m),'Muse Image 2.0');
+ const clock=t.mock.method(Date,'now',()=>Date.UTC(2026,11,26));
+ const input=buildProviderInput(m,{prompt,imageUrl,referenceUrls:[last],aspectRatio:'4:5'});
+ assert.equal(input.resolution,'2k');assert.equal(input.aspect_ratio,'4:5');
+ assert.equal(providerCostUsd(m.modelId,input),.01);
+ clock.mock.mockImplementation(()=>Date.UTC(2027,0,1));
+ assert.equal(providerCostUsd(m.modelId,input),.02);
+ assert.throws(()=>buildProviderInput(m,{imageUrl,prompt:' '}));
+ assert.throws(()=>buildProviderInput(m,{imageUrl,prompt,resolution:'4k'}));
+});
+test('Happy Wan Prime references do not add video seconds',()=>{
+ const m=model('alibaba/happy-wan-prime/reference-to-video');
+ for(const [resolution,rate] of [['480p',.068],['720p',.14],['1080p',.28],['4k',.531]]){
+  const input=buildProviderInput(m,{prompt,imageUrl,resolution,duration:45,modelOptions:{dynamic_range:'hdr'}});
+  assert.equal(providerCostUsd(m.modelId,input),45*rate);
+  assert.equal(input.dynamic_range,resolution==='4k'?'hdr':undefined);
+ }
+});
+test('Kling last frame is optional, not an unchecked model option',()=>{
+ const m=model('kling-video/v4.5-preview/image-to-video');
+ const input=buildProviderInput(m,{imageUrl,referenceUrls:[last],resolution:'480p'});
+ assert.equal(input.image_url,imageUrl);assert.equal(input.end_image_url,last);
+ assert.equal(input.draft,true);assert.equal(providerCostUsd(m.modelId,input),10*.049);
+ assert.equal(buildProviderInput(m,{imageUrl,modelOptions:{end_image_url:last}}).end_image_url,undefined);
+ assert.throws(()=>buildProviderInput(m,{referenceUrls:[last]}));
+ assert.throws(()=>buildProviderInput(m,{imageUrl,referenceUrls:[last,last]}));
+ const text=model('kling-video/v4.5-preview/text-to-video');
+ assert.equal(buildProviderInput(text,{prompt,aspectRatio:'9:16'}).aspect_ratio,'9:16');
+ assert.throws(()=>buildProviderInput(text,{prompt,aspectRatio:'2:3'}));
+});
+test('unresolved video input and draft charges remain closed',()=>{
+ for(const id of ['meta/muse-video-2.0/edit','meta/muse-video-2.0/extend','kling-video/v4.5-preview/finalize-draft']){
+  assert.ok(!model(id)?.apiVerified);assert.throws(()=>quoteApiCredits(id,{duration:10,resolution:'720p'}));
+ }
+});

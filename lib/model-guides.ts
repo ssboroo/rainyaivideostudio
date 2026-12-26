@@ -84,6 +84,9 @@ export function modelGuide(m:RavsModel){
  const required=(m.parameters||[]).filter(f=>f.required).map(f=>parameterLabel(f.name));
  const input=m.supportsVideo&&m.supportsImage?'Эх видео болон дүрийн зураг бэлд.':m.supportsVideo?'Эх видео бэлд.':m.supportsImage||m.supportsMultipleReferences?'Тод, чанартай жишиг зураг бэлд.':'Гол санаагаа тодорхой бич.';
  const tips=[notes.tip];
+ if(id==="meta/muse-image-2.0/edit")tips.unshift("1–10 зураг оруулж, өөрчлөх болон хэвээр үлдээх хэсгүүдээ тодорхой бичээрэй.");
+ if(id==="kling-video/v4.5-preview/image-to-video")tips.unshift("Эхний кадрыг заавал, төгсгөлийн кадрыг хүсвэл нэмж оруулна. Ноорог болон 1080p хувилбарыг тусад нь тооцно.");
+ if(id==="alibaba/happy-wan-prime/reference-to-video"||id==="meta/muse-video-2.0/reference-to-video")tips.unshift("Зөвхөн зураг ашиглана. Эх зургийг оролцуулаад "+m.maxReferences+" хүртэл зураг оруулна.");
  if(/motion-control/.test(id))tips.push('Дүрийн чиглэлийг зураг эсвэл видеоноос дагах сонголттой. Эх дууг хадгалах эсэхээ тусад нь сонго.');
  if(/restyle/.test(id))tips.push('Эх видео 4 секундээс багагүй, 200 MiB-аас ихгүй. 30 секундээс урт бол эхний 30 секундийг ашиглана. 0–5 жишиг зураг; нэг зураг 64 MiB хүртэл.');
  if(/image-to-video|first-last-frame/.test(id))tips.push('Эхний зураг нь дүр, орчин, кадрыг өгнө. Дэмждэг бол төгсгөлийн зураг нь сүүлийн кадрыг чиглүүлнэ.');
