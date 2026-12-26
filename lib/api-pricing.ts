@@ -43,6 +43,24 @@ export function providerCostUsd(id: string, input: Record<string, unknown>): num
     const limit=id.startsWith('alibaba/')?50:id.includes('muse-image')?10:20;
     if (!Array.isArray(input.image_urls)||input.image_urls.length<1||input.image_urls.length>limit) return unavailable();
   }
+  // Seedance 2.6 uses fixed list prices per second, not the older token formula.
+  const seed=/^bytedance\/seedance-2\.6\/(flash\/)?(image-to-video|text-to-video|reference-to-video|video-edit|video-extend)$/.exec(id);
+  if(seed){
+    const flash=!!seed[1],mode=seed[2],clip=mode==="video-edit"||mode==="video-extend";
+    if(input.video_urls!==undefined||input.audio_urls!==undefined||(!clip&&input.video_url!==undefined))return unavailable();
+    if(mode==="reference-to-video"&&(!Array.isArray(input.image_urls)||!input.image_urls.length))return unavailable();
+    if(Array.isArray(input.image_urls)&&input.image_urls.length>(flash?10:30))return unavailable();
+    const verified=input.__verifiedClipSeconds;
+    if(clip&&(!input.video_url||typeof verified!=="number"||!Number.isFinite(verified)||verified<4||verified>30))return unavailable();
+    const seconds=mode==="video-edit"?Math.ceil(Number(verified)):Number(input.duration);
+    if(!Number.isInteger(seconds)||seconds<4||seconds>30)return unavailable();
+    const resolution=input.resolution??"720p";
+    const rates=flash?[.12,.24]:clip?[.3264,.7858,1.2309]:[.2647,.6518,1.1052];
+    const rate=rates[["720p","1080p","4k"].indexOf(String(resolution))];
+    if(!rate)return unavailable();
+    const live=liveProviderCostUsd(id,{...input,duration:seconds});
+    return live??rate*seconds;
+  }
   const live=liveProviderCostUsd(id,input);
   if(live!==null)return live;
   const resolution = String(input.resolution || '720p').toLowerCase();

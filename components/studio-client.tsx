@@ -31,6 +31,7 @@ import { Sidebar } from "@/components/sidebar";
 import { ModelFamilies } from "@/components/model-families";
 import { modelFamilyName, modelVariantLabel } from "@/lib/model-families";
 import { ModelExamples } from "@/components/model-examples";
+import {seedClip} from "@/lib/models";
 import { YouTubeGenjutsuSource } from "@/components/youtube-genjutsu-source";
 import { EconomyModelChoices } from "@/components/economy-model-choices";
 import { buildProviderInput, getModel, models, type ModelKind, type RavsModel } from "@/lib/models";
@@ -123,9 +124,10 @@ export function StudioClient() {
   const attempt = useRef<GenerationAttempt | null>(null);
 
   const model = getModel(selected) || models[0];
-  const lastFrame=model.modelId==="kling-video/v4.5-preview/image-to-video";
+  const seedSource=seedClip(model.modelId);
+  const lastFrame=model.supportsMultipleReferences&&model.parameters?.some(f=>f.name==="end_image_url")&&(model.modelId.startsWith("bytedance/seedance-2.6/")||model.modelId.startsWith("kling-video/v4.5-preview/"));
   const refLimit=lastFrame?1:(model.maxReferences||16)-(imageUrl?1:0);
-  const clipGenjutsu = ["genjutsu-motion","genjutsu-object","genjutsu-restyle"].includes(model.slug);
+  const clipGenjutsu = ["genjutsu-motion","genjutsu-object","genjutsu-restyle"].includes(model.slug)||seedSource;
   const clipPending = clipGenjutsu && (!videoUrl || clipSeconds===null || !clipToken);
   const apiNotReady = !model.apiVerified;
   // The price shown to the customer must be computed by the SAME backend code
@@ -523,16 +525,17 @@ export function StudioClient() {
                 )}
               </div>
 
+              {seedSource&&<p className="serviceState">{model.modelId.endsWith("/video-edit")?"Эх клипийн секундийг дээш тоймлож үнэ тооцно.":"Зөвхөн нэмж сунгасан секундээр үнэ тооцно."} 4–30 секундийн эх клип бэлтгэнэ үү.</p>}
               {clipGenjutsu && model.apiVerified &&(
-                <YouTubeGenjutsuSource
+                <YouTubeGenjutsuSource key={selected} seedance={seedSource}
                   minSeconds={model.slug==="genjutsu-motion"?1:4}
-                  onPrepared={(url,seconds,proof)=>{setVideoUrl(url);setClipSeconds(seconds);setClipToken(proof);setMessage("Genjutsu эх видео бэлэн.");}}
+                  onPrepared={(url,seconds,proof)=>{setVideoUrl(url);setClipSeconds(seconds);setClipToken(proof);setMessage("Эх видео бэлэн.");}}
                   onSourceChange={()=>{setVideoUrl("");setClipToken("");setClipSeconds(null);}}
                   onProcessing={setUploading}
                 />
               )}
-              {clipGenjutsu && videoUrl && !clipToken && <p className="serviceState" role="status">Энэ эх видео Genjutsu-д бэлэн болоогүй. Эх MP4-гээ дээрх хэсгээр тайрч хугацааг серверээр баталгаажуулна уу.</p>}
-              {clipGenjutsu && model.slug!=="genjutsu-motion" && <p className="serviceState" role="status">Энэ Genjutsu хувилбарт хамгийн багадаа 4 секундын эх видео шаардлагатай. {model.slug==="genjutsu-object"?"1–8 жишиг зураг оруулна уу.":"Одоогийн хэв маягийн preset сонгоно уу."}</p>}
+              {clipGenjutsu && videoUrl && !clipToken && <p className="serviceState" role="status">Энэ эх видео үүсгэлтэд бэлэн болоогүй. Эх MP4-гээ дээрх хэсгээр тайрч хугацааг серверээр баталгаажуулна уу.</p>}
+              {clipGenjutsu && !seedSource && model.slug!=="genjutsu-motion" && <p className="serviceState" role="status">Энэ Genjutsu хувилбарт хамгийн багадаа 4 секундын эх видео шаардлагатай. {model.slug==="genjutsu-object"?"1–8 жишиг зураг оруулна уу.":"Одоогийн хэв маягийн preset сонгоно уу."}</p>}
               {presetError&&<p className="serviceState" role="status">{presetError}</p>}
               {model.modelId.startsWith("kling-video/v4.5-preview/")&&<p className="serviceState">{resolution==="480p"?"480p ноорог үүсгэнэ. 1080p хувилбарын үнэ ороогүй.":"1080p видео шууд үүсгэнэ. Нооргийн төлбөр нэмэгдэхгүй."}</p>}
               <div className="inputPreview">{[imageUrl,...refs].filter(Boolean).map((url,index)=><div key={url+index}><img src={url} alt={`Жишиг зураг ${index+1}`}/><button aria-label="Жишиг зураг хасах" onClick={()=>imageUrl===url?setImageUrl(""):setRefs(current=>current.filter(value=>value!==url))}><X size={12}/></button></div>)}{videoUrl&&<button className="ghost" onClick={()=>{setVideoUrl("");setClipToken("");setClipSeconds(null);}}><Video size={14}/> Жишиг видео хасах</button>}</div>

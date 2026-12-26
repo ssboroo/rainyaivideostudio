@@ -4,9 +4,9 @@ import {CheckCircle2,Clapperboard,Film,LoaderCircle,Play,Scissors,ShieldCheck,Up
 import {validClipSourceType} from "@/lib/clip-media";
 import "./youtube-genjutsu.css";
 
-type Props={onPrepared:(videoUrl:string,seconds:number,proof:string)=>void;onSourceChange:()=>void;onProcessing:(active:boolean)=>void;minSeconds?:number};
+type Props={seedance?:boolean;onPrepared:(videoUrl:string,seconds:number,proof:string)=>void;onSourceChange:()=>void;onProcessing:(active:boolean)=>void;minSeconds?:number};
 /** Locally owned media only. YouTube has no supported direct MP4 download API for this workflow. */
-export function YouTubeGenjutsuSource({onPrepared,onSourceChange,onProcessing,minSeconds=1}:Props){
+export function YouTubeGenjutsuSource({onPrepared,onSourceChange,onProcessing,seedance=false,minSeconds=1}:Props){
  const [from,setFrom]=useState(0);
  const [to,setTo]=useState(8);
  const [file,setFile]=useState<File|null>(null);
@@ -57,13 +57,13 @@ export function YouTubeGenjutsuSource({onPrepared,onSourceChange,onProcessing,mi
     const result=await response.json();
     if(typeof result.videoUrl!=="string"||typeof result.clipToken!=="string"||typeof result.duration!=="number")throw Error("Клипийн мэдээлэл буруу.");
     onPrepared(result.videoUrl,result.duration,result.clipToken);
-    setMessage("Бэлэн! Genjutsu-д ашиглах клип сервер дээр бэлтгэгдлээ.");
+    setMessage("Бэлэн! үүсгэлтэд ашиглах клип сервер дээр бэлтгэгдлээ.");
    }
   }catch(e){setMessage(e instanceof Error?e.message:"Алдаа гарлаа.");}
   finally{setBusy(false);}
  }
- return <section className="ytGenjutsu" aria-label="Genjutsu эх видео бэлтгэх">
-  <div className="ytGenjutsuHeading"><span><Clapperboard size={20}/></span><div><b>Genjutsu · Эх видеогоор бүтээх</b><small>Өөрийн MP4 / iPhone MOV видеог тайрч, хөдөлгөөн шилжүүлэхэд бэлтгэнэ</small></div></div>
+ return <section className="ytGenjutsu" aria-label="Эх видео бэлтгэх">
+  <div className="ytGenjutsuHeading"><span><Clapperboard size={20}/></span><div><b>{seedance?"Seedance · Эх видеогоор бүтээх":"Genjutsu · Эх видеогоор бүтээх"}</b><small>Өөрийн MP4 / iPhone MOV видеог тайрч, хөдөлгөөн шилжүүлэхэд бэлтгэнэ</small></div></div>
   <div className="ytGenjutsuInputs">
    <div className="ytGenjutsuNotice"><ShieldCheck size={19}/><p>Зөвхөн өөрийн эсвэл ашиглах зөвшөөрөлтэй эх видеог оруулна. YouTube холбоосоос MP4 татах баталгаагүй функцийг хассан.</p></div>
    <label className="ytGenjutsuUpload"><span>1 · Эх MP4 / MOV / M4V файл (80 MB хүртэл)</span>
@@ -80,10 +80,10 @@ export function YouTubeGenjutsuSource({onPrepared,onSourceChange,onProcessing,mi
    <label className="ytGenjutsuConsent"><input type="checkbox" checked={rights} onChange={e=>{setRights(e.target.checked);resetPrepared();}}/><span>Энэ видеог боловсруулах, өөрчлөх эрх надад бий.</span></label>
    <div className="ytClipOutputActions">
     <button type="button" className="ytGenjutsuProcess" disabled={!file||!rights||!validTimes||busy} onClick={()=>void action("/api/clips/export")}>{busy?<LoaderCircle size={16} className="spin"/>:<Scissors size={16}/>} MP4 тайрч татах</button>
-    <button type="button" className="ytClipToGenjutsu" disabled={!file||!rights||!validTimes||busy} onClick={()=>void action("/api/clips/prepare")}>{busy?<LoaderCircle size={16} className="spin"/>:<Clapperboard size={16}/>} Genjutsu-д бэлтгэх</button>
+    <button type="button" className="ytClipToGenjutsu" disabled={!file||!rights||!validTimes||busy} onClick={()=>void action("/api/clips/prepare")}>{busy?<LoaderCircle size={16} className="spin"/>:<Clapperboard size={16}/>} {seedance?"Seedance-д бэлтгэх":"Genjutsu-д бэлтгэх"}</button>
    </div>
    {message&&<p className="ytGenjutsuMessage" role="status">{message.startsWith("Бэлэн")?<CheckCircle2 size={16}/>:<Film size={16}/>} {message}</p>}
-   <p className="ytGenjutsuFootnote"><Film size={13}/> MP4 тайрахад кредит суутгахгүй; Genjutsu үүсгэлтийн үнэ тусдаа тооцогдоно.</p>
+   <p className="ytGenjutsuFootnote"><Film size={13}/> MP4 тайрахад кредит суутгахгүй; видео үүсгэлтийн үнэ тусдаа тооцогдоно.</p>
   </div>
  </section>;
 }
