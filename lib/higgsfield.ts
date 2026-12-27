@@ -19,6 +19,10 @@ async function hfFetch(path: string, init?: RequestInit) {
  }
  return payload;
 }
+export async function estimateMuse(modelId:string,input:HfJson) {
+ if(modelId!=="meta/muse-video-2.0/edit"&&modelId!=="meta/muse-video-2.0/extend")throw new Error("Загвар буруу байна.");
+ return hfFetch("/estimate/"+modelId,{method:"POST",body:JSON.stringify(input)});
+}
 export async function submitGeneration(modelId:string,input:Record<string,unknown>,idempotencyKey?:string):Promise<HfJson>{
  if(!/^[a-zA-Z0-9][a-zA-Z0-9/_.-]*$/.test(modelId)||modelId.includes(".."))throw new Error("Model endpoint буруу байна.");
  const credentials=env.higgsfieldCredentials();

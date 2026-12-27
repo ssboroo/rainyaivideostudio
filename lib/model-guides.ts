@@ -31,8 +31,8 @@ export function modelMode(m:RavsModel){
  if(/motion-control|motion-transfer/.test(id))return 'Хөдөлгөөн шилжүүлэх';
  if(/restyle/.test(id))return 'Видео хэв маяг өөрчлөх';
  if(/object-swap/.test(id))return 'Объект солих';
- if(/video-extend/.test(id))return 'Видео үргэлжлүүлэх';
- if(/video-edit/.test(id))return 'Видео засварлах';
+ if(id==="meta/muse-video-2.0/extend"||/video-extend/.test(id))return 'Видео үргэлжлүүлэх';
+ if(id==="meta/muse-video-2.0/edit"||/video-edit/.test(id))return 'Видео засварлах';
  if(/first-last-frame/.test(id))return 'Эхний → сүүлийн кадр';
  if(/image-to-video/.test(id))return 'Зураг → Видео';
  if(/reference-to-video|image-reference|video-reference/.test(id))return 'Жишиг → Видео';
@@ -89,6 +89,8 @@ export function modelGuide(m:RavsModel){
   if(id.endsWith("/video-extend"))tips.unshift("Эх клипийн дараах үйлдлийг дүрсэлнэ. Зөвхөн шинээр нэмэх секундээр тооцно.");
   if(id.endsWith("/reference-to-video"))tips.unshift("Энэ горимд зөвхөн жишиг зураг ашиглана.");
  }
+ if(id==="meta/muse-video-2.0/extend")tips.unshift("Эх клипийн харьцаа хадгалагдана. Зөвхөн үргэлжлэл нь гарна.");
+ if(id==="meta/muse-video-2.0/edit")tips.unshift("Юуг хэвээр үлдээхээ бичээрэй. 20 хүртэл жишиг зураг нэмж болно.");
  if(id==="meta/muse-image-2.0/edit")tips.unshift("1–10 зураг оруулж, өөрчлөх болон хэвээр үлдээх хэсгүүдээ тодорхой бичээрэй.");
  if(id==="kling-video/v4.5-preview/image-to-video")tips.unshift("Эхний кадрыг заавал, төгсгөлийн кадрыг хүсвэл нэмж оруулна. Ноорог болон 1080p хувилбарыг тусад нь тооцно.");
  if(id==="alibaba/happy-wan-prime/reference-to-video"||id==="meta/muse-video-2.0/reference-to-video")tips.unshift("Зөвхөн зураг ашиглана. Эх зургийг оролцуулаад "+m.maxReferences+" хүртэл зураг оруулна.");

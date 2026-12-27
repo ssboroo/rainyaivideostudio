@@ -4,10 +4,11 @@ import { createHash } from "node:crypto";
 import { Generation, GenerationStatus, Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { env, higgsfieldKeyConfigured } from "@/lib/env";
-import { getModel, buildProviderInput } from "@/lib/models";
-import {quoteValidatedGeneration} from "@/lib/generation-credit-quote";
+import {eligibleDraft,finalModel} from "./kling-draft";
+import { museClip, getModel, buildProviderInput } from "@/lib/models";
+import {quoteMuse,quoteFinalSeconds,quoteValidatedGeneration} from "@/lib/generation-credit-quote";
 import { reserveCredits, refundGeneration, markTerminalAndRefund } from "@/lib/credits";
-import { submitGeneration, getGenerationStatus, cancelGeneration, mapProviderStatus } from "@/lib/higgsfield";
+import { estimateMuse, submitGeneration, getGenerationStatus, cancelGeneration, mapProviderStatus } from "@/lib/higgsfield";
 import { mediaFrom } from "@/lib/generation-media";
 
 export class GenerationServiceError extends Error {
@@ -21,13 +22,13 @@ function canonical(value: unknown): string {
 }
 export function publicGeneration(g: Generation) {
   const media = g.status === "COMPLETED" ? mediaFrom(g.output) : null;
-  return { id: g.id, modelSlug: g.modelSlug, prompt: g.prompt, kind: g.kind, status: g.status, costCredits: g.costCredits,
+  return { canFinalize: !!eligibleDraft(g), id: g.id, modelSlug: g.modelSlug, prompt: g.prompt, kind: g.kind, status: g.status, costCredits: g.costCredits,
     refunded: g.refunded, createdAt: g.createdAt.toISOString(), completedAt: g.completedAt?.toISOString() ?? null,
     media: media?.url.startsWith("https://") ? media : null,
     warning: g.status === "PENDING" && !g.providerRequestId && (Date.now() - g.createdAt.getTime() > 120000 || !!g.error) ? "Хүсэлтийн хүлээн авалт тодорхойгүй байна. Давтан үүсгэхгүйгээр админаар төлөвийг нягтлуулна уу." : undefined,
     message: g.status === "FAILED" ? "Үүсгэлт амжилтгүй болсон." : g.status === "NSFW" ? "Агуулгын шалгалтаар хүсэлт зогссон." : g.status === "CANCELED" ? "Хүсэлт цуцлагдсан." : undefined };
 }
-const defaults = { db, env, expireUserCredits, reserveCredits, refundGeneration, markTerminalAndRefund, submitGeneration, getGenerationStatus, cancelGeneration };
+const defaults = { estimateMuse, db, env, expireUserCredits, reserveCredits, refundGeneration, markTerminalAndRefund, submitGeneration, getGenerationStatus, cancelGeneration };
 export function createGenerationService(deps: typeof defaults = defaults) {
   async function retryLocal<T>(operation: () => Promise<T>): Promise<T> {
     let lastError: unknown;
@@ -47,20 +48,39 @@ export function createGenerationService(deps: typeof defaults = defaults) {
     if (!generation) throw new GenerationServiceError("Үүсгэлт олдсонгүй.", 404);
     return generation;
   }
-  async function create(userId: string, raw: Record<string, unknown>, options: { idempotencyKey: string; maxCredits: number }) {
+  type Approval={ idempotencyKey:string; maxCredits:number };
+  function create(userId:string,raw:Record<string,unknown>,options:Approval){
+    return runCreate(userId,raw,options);
+  }
+  async function finalize(userId:string,id:string,maxCredits?:number){
+    const source=await own(userId,id);
+    const draft=eligibleDraft(source);
+    if(!draft||source.userId!==userId)throw new GenerationServiceError("Нооргийн хугацаа дууссан эсвэл эцэслэх боломжгүй.",409);
+    const idempotencyKey="final:"+draft.id;
+    if(maxCredits===undefined){
+      await ensureLiveHiggsfieldTariffs();
+      return {seconds:draft.seconds,cost:quoteFinalSeconds(draft.seconds)};
+    }
+    if(!Number.isSafeInteger(maxCredits)||maxCredits<=0)throw new GenerationServiceError("Кредитийн дээд хэмжээг зөвшөөрнө үү.",400);
+    return runCreate(userId,{modelSlug:source.modelSlug,prompt:source.prompt},{idempotencyKey,maxCredits},source);
+  }
+  async function runCreate(userId:string,raw:Record<string,unknown>,options:Approval,source?:Generation){
     if (!/^[A-Za-z0-9_.:-]{8,128}$/.test(options.idempotencyKey)) throw new GenerationServiceError("Давтан хүсэлтийн ID 8–128 тэмдэгт байна.", 400);
     if (!Number.isSafeInteger(options.maxCredits) || options.maxCredits < 0) throw new GenerationServiceError("Зөвшөөрсөн кредитийн дээд хэмжээг бүхэл тоогоор оруулна уу.", 400);
     const model = getModel(typeof raw.modelSlug === "string" ? raw.modelSlug : "");
     if (!model) throw new GenerationServiceError("Загвар олдсонгүй.", 404);
+    const draft=source?eligibleDraft(source):null;
+    if(source&&(!draft||source.modelId!==model.modelId))throw new GenerationServiceError("Ноорог хүчингүй байна.",409);
+    const target=draft?finalModel:model;
     let input: Record<string, unknown>;
-    try { input = buildProviderInput(model, raw); } catch (error) { throw new GenerationServiceError(error instanceof Error ? error.message : "Оролт буруу байна.", 400); }
+    try { input = draft?{draft_id:draft.id}:buildProviderInput(model, raw); } catch (error) { throw new GenerationServiceError(error instanceof Error ? error.message : "Оролт буруу байна.", 400); }
     // Replay is checked BEFORE repricing. Existing job keys never get charged
     // twice if a new provider tariff becomes active after the first submission.
-    const externalRequestKey = createHash("sha256").update(JSON.stringify([userId, options.idempotencyKey])).digest("hex");
+    const externalRequestKey = createHash("sha256").update(JSON.stringify(draft?[userId,"finalize",draft.id]:[userId, options.idempotencyKey])).digest("hex");
     async function existing() {
       const row = await deps.db.generation.findFirst({ where: { userId, externalRequestKey } });
       if (!row) return null;
-      if (row.modelSlug !== model!.slug || canonical(row.input) !== canonical(input)) throw new GenerationServiceError("Энэ давтан хүсэлтийн ID өөр оролтод ашиглагдсан байна.", 409);
+      if (row.modelSlug !== target!.slug || canonical(row.input) !== canonical(input)) throw new GenerationServiceError("Энэ давтан хүсэлтийн ID өөр оролтод ашиглагдсан байна.", 409);
       return { generation: publicGeneration(row), credits: (await account(userId)).credits, reused: true };
     }
     const replay = await existing();
@@ -68,7 +88,9 @@ export function createGenerationService(deps: typeof defaults = defaults) {
     let cost: number;
     try {
       await ensureLiveHiggsfieldTariffs();
-      cost = quoteValidatedGeneration(userId,model,input,raw.clipToken).credits;
+      cost = draft?quoteFinalSeconds(draft.seconds):museClip(model.modelId)
+        ?(await quoteMuse(userId,model,input,raw.clipToken,deps.estimateMuse)).credits
+        :quoteValidatedGeneration(userId,model,input,raw.clipToken).credits;
     } catch(error) {
       throw new GenerationServiceError(error instanceof Error ? error.message : "Үнэ баталгаажаагүй. Кредит суутгаагүй.", 422);
     }
@@ -76,9 +98,13 @@ export function createGenerationService(deps: typeof defaults = defaults) {
     if (!higgsfieldKeyConfigured(deps.env.higgsfieldCredentials())) throw new GenerationServiceError("Үүсгэх үйлчилгээ түр бэлтгэгдэж байна.", 503);
     const recent = await deps.db.generation.count({ where: { userId, createdAt: { gte: new Date(Date.now() - 60000) } } });
     if (recent >= deps.env.generationRateLimit()) throw new GenerationServiceError("Хэт олон хүсэлт. 1 минутын дараа оролдоно уу.", 429);
+    if(source&&draft){
+      const result=await deps.getGenerationStatus(draft.id).catch(()=>null);
+      if(!eligibleDraft(source,result))throw new GenerationServiceError("Нооргийн төлөв, хугацааг баталгаажуулж чадсангүй. Кредит суутгаагүй.",409);
+    }
     let generation: Generation;
     try {
-      generation = await deps.reserveCredits(userId, cost, { externalRequestKey, modelSlug: model.slug, modelId: model.modelId, kind: model.kind,
+      generation = await deps.reserveCredits(userId, cost, { externalRequestKey, modelSlug: target.slug, modelId: target.modelId, kind: target.kind,
         prompt: typeof raw.prompt === "string" ? raw.prompt.trim().slice(0, 6000) : "", input: input as Prisma.InputJsonValue, status: "PENDING", costCredits: cost });
     } catch (error) {
       if (typeof error === "object" && error && "code" in error && error.code === "P2002") { const replay = await existing(); if (replay) return replay; }
@@ -87,7 +113,7 @@ export function createGenerationService(deps: typeof defaults = defaults) {
     }
     let provider: Record<string, unknown>;
     try {
-      provider = await deps.submitGeneration(model.modelId, input, generation.id);
+      provider = await deps.submitGeneration(target.modelId, input, generation.id);
     } catch (error) {
       const status = typeof error === "object" && error && "status" in error ? Number(error.status) : 0;
       const definitiveRejection = status >= 400 && status < 500 && status !== 408 && status !== 425;
@@ -152,9 +178,10 @@ export function createGenerationService(deps: typeof defaults = defaults) {
     return { ...result, warning: terminal.has(result.generation.status) ? result.warning : "Цуцлах хүсэлт илгээгдсэн. Эцсийн төлөв баталгаажтал кредит нөөцлөгдсөн хэвээр байна." };
   }
   async function list(userId: string) { const rows = await deps.db.generation.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 50 }); return { generations: rows.map(publicGeneration), credits: (await account(userId)).credits }; }
-  return { create, get, cancel, list, account };
+  return { finalize, create, get, cancel, list, account };
 }
 const service = createGenerationService();
+export const finalizeUserDraft = service.finalize;
 export const createUserGeneration = service.create;
 export const getUserGeneration = service.get;
 export const cancelUserGeneration = service.cancel;

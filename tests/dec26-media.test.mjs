@@ -53,8 +53,21 @@ test('Kling last frame is optional, not an unchecked model option',()=>{
  assert.equal(buildProviderInput(text,{prompt,aspectRatio:'9:16'}).aspect_ratio,'9:16');
  assert.throws(()=>buildProviderInput(text,{prompt,aspectRatio:'2:3'}));
 });
-test('unresolved video input and draft charges remain closed',()=>{
+test('no generic price or free-form draft route',()=>{
  for(const id of ['meta/muse-video-2.0/edit','meta/muse-video-2.0/extend','kling-video/v4.5-preview/finalize-draft']){
-  assert.ok(!model(id)?.apiVerified);assert.throws(()=>quoteApiCredits(id,{duration:10,resolution:'720p'}));
+  if(id.endsWith("finalize-draft"))assert.ok(!model(id)?.apiVerified);
+  assert.throws(()=>quoteApiCredits(id,{duration:10,resolution:'720p'}));
  }
+});
+for(const mode of ['edit','extend'])test('Muse clip '+mode,()=>{
+ const m=model('meta/muse-video-2.0/'+mode);
+ const raw={prompt,videoUrl:'https://example.org/movie.mp4',duration:4,aspectRatio:'9:16'};
+ const input=buildProviderInput(m,raw);
+ assert.equal(m.kind,'workflow');assert.equal(m.maxReferences,20);
+ assert.equal(input.video_url,raw.videoUrl);
+ assert.equal(input.aspect_ratio,mode==='extend'?undefined:'9:16');
+ assert.equal(input.image_urls,undefined);
+ assert.equal(buildProviderInput(m,{...raw,referenceUrls:Array(20).fill(imageUrl)}).image_urls.length,20);
+ for(const bad of [{duration:3},{duration:31},{resolution:'1080p'},{videoUrl:''},{audioUrl:last},{imageUrl,referenceUrls:Array(20).fill(last)}])
+  assert.throws(()=>buildProviderInput(m,{...raw,...bad}));
 });

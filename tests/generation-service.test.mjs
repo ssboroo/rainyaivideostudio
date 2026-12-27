@@ -146,3 +146,73 @@ test('completion racing cancellation keeps the delivered video charge',async()=>
  const result=await f.service.cancel('user-a',created.generation.id);
  assert.equal(result.generation.status,'COMPLETED');assert.ok(result.generation.media);assert.equal(f.calls.refunds,0);
 });
+
+function withDraft(){
+ const f=fixture(),id='123e4567-e89b-42d3-a456-426614174000';
+ const output={status:'completed',request_id:id,expires_at:new Date(Date.now()+3600000).toISOString(),video:{url:'https://cdn.example/draft.mp4'}};
+ const source={id:'draft1',kind:'video',userId:'user-a',status:'COMPLETED',refunded:false,createdAt:new Date(),
+  modelId:'kling-video/v4.5-preview/text-to-video',modelSlug:'kling-video-v4-5-preview-text-to-video',
+  input:{duration:5,draft:true,resolution:'480p'},prompt:'sky',providerRequestId:id,output};
+ f.rows.push(source);
+ f.deps.getGenerationStatus=async()=>output;
+ return {...f,source};
+}
+test('Kling draft quotes separately, caps spending and replays the same final',async()=>{
+ const {service,source,rows,calls}=withDraft();
+ assert.equal(publicGeneration(source).canFinalize,true);
+ assert.ok(!JSON.stringify(publicGeneration(source)).includes(source.providerRequestId));
+ const {cost}=await service.finalize('user-a',source.id);
+ assert.equal(cost,Math.ceil(.985*3900*1.9/(100000/12000)));
+ await assert.rejects(service.finalize('user-a',source.id,cost-1),{status:409});
+ await assert.rejects(service.finalize('user-b',source.id,cost),{status:404});
+ assert.equal(calls.reserves,0);
+ await service.finalize('user-a',source.id,cost);
+ assert.deepEqual(rows[1].input,{draft_id:source.providerRequestId});
+ assert.equal(rows[1].modelId,'kling-video/v4.5-preview/finalize-draft');
+ assert.equal((await service.finalize('user-a',source.id,cost)).reused,true);
+ assert.deepEqual(calls,{reserves:1,submits:1,refunds:0});
+});
+test('Kling rejects ineligible sources and stale provider state before reserve',async()=>{
+ for(const change of [{refunded:true},{status:'FAILED'},{modelId:'other'},{input:{resolution:'1080p',duration:5,draft:false}},{output:null}]){
+  const {service,source,calls}=withDraft();Object.assign(source,change);
+  await assert.rejects(service.finalize('user-a',source.id,9000));assert.equal(calls.reserves,0);
+ }
+ for(const change of [{expires_at:null},{expires_at:'2026-01-01T00:00:00Z'},{request_id:'wrong'},{status:'queued'}]){
+  const {service,deps,source,calls}=withDraft();deps.getGenerationStatus=async()=>({...source.output,...change});
+  await assert.rejects(service.finalize('user-a',source.id,9000));assert.equal(calls.reserves,0);
+ }
+});
+test('Kling definitive rejection refunds once',async()=>{
+ const {service,deps,source,calls}=withDraft();
+ deps.submitGeneration=async()=>{throw Object.assign(new Error(),{status:422});};
+ await assert.rejects(service.finalize('user-a',source.id,9000),{status:502});
+ assert.equal((await service.finalize('user-a',source.id,9000)).generation.refunded,true);
+ assert.equal(calls.refunds,1);assert.equal(calls.reserves,1);
+});
+test('Muse requires ownership, fresh decimal USD and explicit spending cap',async()=>{
+ const {issueClipProof}=await tsImport('../lib/clip-proof.ts',{parentURL:import.meta.url});
+ const old=process.env.SESSION_SECRET;process.env.SESSION_SECRET='testing-secret-0123456789-hmac-security-key';
+ try{
+  for(const mode of ['edit','extend']){
+   const {service,deps,calls,rows}=fixture(),videoUrl='https://cdn.example.com/owned.mp4';
+   const options={idempotencyKey:'muse-test-key',maxCredits:9000};
+   const raw={modelSlug:'meta-muse-video-2-0-'+mode,videoUrl,prompt:'sky',duration:10};
+   let estimates=0,quoted;
+   deps.estimateMuse=async(id,input)=>{estimates++;quoted=input;return {usd:'1.00'};};
+   for(const token of [undefined,issueClipProof('user-b',videoUrl,6),issueClipProof('user-a',videoUrl,3)]){
+    await assert.rejects(service.create('user-a',{...raw,clipToken:token},options));
+   }
+   assert.equal(estimates,0);
+   raw.clipToken=issueClipProof('user-a',videoUrl,6);
+   await assert.rejects(service.create('user-a',raw,{...options,maxCredits:1}),{status:409});
+   const valid=deps.estimateMuse;
+   for(const usd of [undefined,0,'0','1e-4','-1','NaN',1]){
+    deps.estimateMuse=async()=>({usd});await assert.rejects(service.create('user-a',raw,options));
+   }
+   assert.equal(calls.reserves,0);
+   deps.estimateMuse=valid;await service.create('user-a',raw,options);
+   assert.equal(estimates,2);assert.deepEqual(rows[0].input,quoted);
+   assert.equal(rows[0].costCredits,Math.ceil(3900*1.9/(100000/12000)));
+  }
+ }finally{if(old===undefined)delete process.env.SESSION_SECRET;else process.env.SESSION_SECRET=old;}
+});

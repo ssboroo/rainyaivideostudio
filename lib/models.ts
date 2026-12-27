@@ -208,14 +208,16 @@ const imageLimits:Readonly<Record<string,number>>={
  "alibaba/happy-wan-prime/reference-to-video":50,
 };
 const framePair=(id:string)=>id==="kling-video/v4.5-preview/image-to-video"||/^bytedance\/seedance-2\.6\/(flash\/)?image-to-video$/.test(id);
+export const museClip=(id:string)=>id==="meta/muse-video-2.0/edit"||id==="meta/muse-video-2.0/extend";
 export const seedClip=(id:string)=>/^bytedance\/seedance-2\.6\/(flash\/)?video-(edit|extend)$/.test(id);
+const sourceClip=(id:string)=>seedClip(id)||museClip(id);
 const seedRefs=(id:string)=>/^bytedance\/seedance-2\.6\/(flash\/)?reference-to-video$/.test(id);
 function enrichModel(model:RavsModel):RavsModel {
  const spec=hfModelSpecs.find(s=>s.id===model.modelId);
  const fields=spec?.parameters||[];
  const field=(name:string)=>fields.find(f=>f.name===name);
  const duration=field("duration");
- const maxReferences=(seedRefs(model.modelId)||seedClip(model.modelId)?(model.modelId.includes("/flash/")?10:30):0)||imageLimits[model.modelId]||(framePair(model.modelId)?2:0)||(model.modelId.startsWith("marketing-studio/")?16:model.slug==="ai-influencer"?3:model.slug==="genjutsu-restyle"?5:model.slug==="qwen-image-3-edit"?3:model.maxReferences||8);
+ const maxReferences=museClip(model.modelId)?20:(seedRefs(model.modelId)||seedClip(model.modelId)?(model.modelId.includes("/flash/")?10:30):0)||imageLimits[model.modelId]||(framePair(model.modelId)?2:0)||(model.modelId.startsWith("marketing-studio/")?16:model.slug==="ai-influencer"?3:model.slug==="genjutsu-restyle"?5:model.slug==="qwen-image-3-edit"?3:model.maxReferences||8);
  const ordered=(f:HfParameter|undefined,fallback:string[])=>f?.options?[(String(f.default)),...f.options].filter((x,i,a)=>f.options!.includes(x)&&a.indexOf(x)===i):typeof f?.default==="string"?[f.default]:fallback;
  return {...model,maxReferences,apiVerified:!!spec?.verified,badge:spec?.verified?model.badge:"API ШАЛГАЖ БАЙНА",apiReason:spec?.verified?"":"Энэ хувилбарын API баримт эсвэл холболтын шаардлага бүрэн баталгаажаагүй. Параметртэй өөр хувилбар сонгоно уу.",apiSource:spec?.source,parameters:fields,
   resolutions:ordered(field("resolution"),["auto"]),aspectRatios:ordered(field("aspect_ratio"),["auto"]),
@@ -232,7 +234,7 @@ function enrichModel(model:RavsModel):RavsModel {
 export const models:RavsModel[]=[...existingModels.map(m=>({...m,modelId:m.slug==="genjutsu-motion"?"higgsfield/genjutsu/motion-transfer/v1.0":m.modelId})),
  ...hfModelSpecs.filter(s=>s.id!=="higgsfield/genjutsu/object-swap/v1.0"&&!existingModels.some(m=>(m.slug==="genjutsu-motion"?"higgsfield/genjutsu/motion-transfer/v1.0":m.modelId)===s.id)).map((s):RavsModel=>{
  const image=s.id==="meta/muse-image-2.0/edit"||/text-to-image|image-to-image|soul|qwen|z-image|ideogram|recraft|grok-imagine-image|marketing-studio|ai-influencer/.test(s.id);
- return {slug:s.id.replace(/[^a-z0-9]+/gi,"-"),name:(s.id==="marketing-studio/image/flare"?"Marketing Studio 2.5 Flare":s.id==="marketing-studio/image/sunburst"?"Marketing Studio 2.5 Sunburst":s.name)+(/text-to-video/.test(s.id)&&!/text to video/i.test(s.name)?" · Текст → Видео":""),provider:"Higgsfield API",maker:({meta:"Meta",bytedance:"ByteDance",alibaba:"Alibaba",wan:"Alibaba",minimax:"MiniMax","kling-video":"Kling",lightricks:"Lightricks",higgsfield:"Higgsfield","higgsfield-ai":"Higgsfield","marketing-studio":"Higgsfield",xai:"xAI",ideogram:"Ideogram",recraft:"Recraft","z-image":"Z-Image"} as Record<string,string>)[s.id.split('/')[0]]||s.id.split('/')[0],modelId:s.id,kind:image?"image":/motion-control|motion-transfer|video-edit|video-extend|restyle|object-swap/.test(s.id)?"workflow":"video",group:image?"Зураг":/motion-control/.test(s.id)?"Motion":/video-edit|video-extend/.test(s.id)?"Видео засвар":"Видео",badge:s.verified?"API":"БАТАЛГААЖУУЛАХ",description:image?"Тайлбар, жишиг материалаар зураг бүтээх загвар.":"Тайлбар, жишиг материалаар видео бүтээх загвар.",pricingType:image?"flat":"second",creditRate:image?120:720,resolutions:["auto"],aspectRatios:["auto"],maxReferences:8};
+ return {slug:s.id.replace(/[^a-z0-9]+/gi,"-"),name:(s.id==="marketing-studio/image/flare"?"Marketing Studio 2.5 Flare":s.id==="marketing-studio/image/sunburst"?"Marketing Studio 2.5 Sunburst":s.name)+(/text-to-video/.test(s.id)&&!/text to video/i.test(s.name)?" · Текст → Видео":""),provider:"Higgsfield API",maker:({meta:"Meta",bytedance:"ByteDance",alibaba:"Alibaba",wan:"Alibaba",minimax:"MiniMax","kling-video":"Kling",lightricks:"Lightricks",higgsfield:"Higgsfield","higgsfield-ai":"Higgsfield","marketing-studio":"Higgsfield",xai:"xAI",ideogram:"Ideogram",recraft:"Recraft","z-image":"Z-Image"} as Record<string,string>)[s.id.split('/')[0]]||s.id.split('/')[0],modelId:s.id,kind:image?"image":museClip(s.id)||/motion-control|motion-transfer|video-edit|video-extend|restyle|object-swap/.test(s.id)?"workflow":"video",group:image?"Зураг":/motion-control/.test(s.id)?"Motion":museClip(s.id)||/video-edit|video-extend/.test(s.id)?"Видео засвар":"Видео",badge:s.verified?"API":"БАТАЛГААЖУУЛАХ",description:image?"Тайлбар, жишиг материалаар зураг бүтээх загвар.":"Тайлбар, жишиг материалаар видео бүтээх загвар.",pricingType:image?"flat":"second",creditRate:image?120:720,resolutions:["auto"],aspectRatios:["auto"],maxReferences:8};
  })].map(enrichModel);
 
 export const getModel = (slug: string) => models.find((model) => model.slug === slug);
@@ -290,12 +292,14 @@ export function buildProviderInput(model:RavsModel,raw:Record<string,unknown>){
  if(!model.apiVerified)throw new Error(model.apiReason||"Энэ загварын API холболтыг баталгаажуулж байна.");
  const extra=objectValue(raw.modelOptions);
  if(Array.isArray(raw.referenceUrls)&&raw.referenceUrls.length+(raw.imageUrl?1:0)>(model.maxReferences||8))throw new Error("Жишиг материалын тоо хэтэрсэн байна.");
- if(imageLimits[model.modelId]||framePair(model.modelId)||seedRefs(model.modelId)||seedClip(model.modelId)){
+ if(imageLimits[model.modelId]||framePair(model.modelId)||seedRefs(model.modelId)||sourceClip(model.modelId)){
   const others=raw.referenceUrls??[];
+  if(museClip(model.modelId)&&Array.isArray(others)&&others.length+(raw.imageUrl?1:0)>20)
+   throw new Error("20 хүртэл жишиг зураг оруулна уу.");
   if(!Array.isArray(others)||(framePair(model.modelId)&&others.length>1))
    throw new Error("Жишиг зургийн тоог шалгана уу.");
-  if((raw.videoUrl&&!seedClip(model.modelId))||raw.audioUrl||extra.video_urls||extra.audio_urls||raw.videoUrls||raw.audioUrls)
-   throw new Error(seedClip(model.modelId)?"Нэмэлт видео, дуу энэ горимд дэмжигдэхгүй.":"Энэ горим зөвхөн зураг авна.");
+  if((raw.videoUrl&&!sourceClip(model.modelId))||raw.audioUrl||extra.video_urls||extra.audio_urls||raw.videoUrls||raw.audioUrls)
+   throw new Error(sourceClip(model.modelId)?"Нэмэлт видео, дуу энэ горимд дэмжигдэхгүй.":"Энэ горим зөвхөн зураг авна.");
   for(const value of [...(raw.imageUrl?[raw.imageUrl]:[]),...others]){
    const parsed=url(value);
    if(!parsed||!parsed.startsWith("https://")||new URL(parsed).username||new URL(parsed).password)
@@ -320,7 +324,7 @@ export function buildProviderInput(model:RavsModel,raw:Record<string,unknown>){
   if(value===undefined||value===""&&!field.required)value=field.default;
   value=validateParameter(field,value);if(value!==undefined)input[field.name]=value;
  }
- if(seedClip(model.modelId)&&Array.isArray(input.image_urls)&&!input.image_urls.length)delete input.image_urls;
+ if(sourceClip(model.modelId)&&Array.isArray(input.image_urls)&&!input.image_urls.length)delete input.image_urls;
  if(model.modelId.startsWith("marketing-studio/image")&&input.enhance_prompt&&(!input.preset_id||!(input.image_urls as unknown[])?.length))throw new Error("Зарын хэв маяг болон бүтээгдэхүүний зураг сонгоно уу.");
  if(model.slug==="qwen-image-3"||model.slug==="qwen-image-3-edit")if(input.enable_thinking===true&&input.prompt_extend===false)throw new Error("Сэтгэх горимд тайлбар сайжруулалтыг идэвхжүүлнэ үү.");
  if(["genjutsu-motion","genjutsu-object"].includes(model.slug)&&Array.isArray(input.image_urls)&&input.image_urls.length>8)throw new Error("Хамгийн ихдээ 8 жишиг зураг оруулна уу.");

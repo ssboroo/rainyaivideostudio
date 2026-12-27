@@ -37,6 +37,7 @@ export function estimatePackContribution(priceMnt:number,credits:number) {
 export class PricingUnavailableError extends Error {}
 const unavailable = () => { throw new PricingUnavailableError('Энэ тохиргооны API өртгийг баталгаажуулж байна. Өөр загвар сонгоно уу.'); };
 export function providerCostUsd(id: string, input: Record<string, unknown>): number {
+  if(["meta/muse-video-2.0/edit","meta/muse-video-2.0/extend","kling-video/v4.5-preview/finalize-draft"].includes(id))return unavailable();
   if (id==='alibaba/happy-wan-prime/reference-to-video'||id==='meta/muse-video-2.0/reference-to-video'||id==='meta/muse-image-2.0/edit') {
     // Only image guides are supported. Never price video seconds as free references.
     if (input.video_urls!==undefined||input.audio_urls!==undefined||input.video_url!==undefined) return unavailable();
@@ -220,7 +221,10 @@ export function quoteApiCredits(id:string, input:Record<string,unknown>) {
   // Emergency kill switch if Higgsfield changes pricing faster than an audit.
   if(process.env.RAVS_PRICING_HOLD==="true")
     throw new PricingUnavailableError("Үнэ шинэчлэгдэж байна. Кредит зарцуулах генерац түр зогссон.");
-  const usd = providerCostUsd(id,input);
+  return creditsForUsd(providerCostUsd(id,input));
+}
+export function creditsForUsd(usd:number) {
+  if(process.env.RAVS_PRICING_HOLD==="true") return unavailable();
   if(!Number.isFinite(usd) || usd <= 0) return unavailable();
   // Single source for Studio preview, MCP, REST, and the credit reservation.
   // Use ceil so even very small image prices never round below provider cost.
