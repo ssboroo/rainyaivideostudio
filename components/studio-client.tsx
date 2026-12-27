@@ -34,7 +34,8 @@ import { Sidebar } from "@/components/sidebar";
 import { ModelFamilies } from "@/components/model-families";
 import { modelFamilyName, modelVariantLabel } from "@/lib/model-families";
 import { ModelExamples } from "@/components/model-examples";
-import {seedClip} from "@/lib/models";
+import {KlingFinalize} from "./kling-finalize";
+import {museClip,seedClip} from "@/lib/models";
 import { YouTubeGenjutsuSource } from "@/components/youtube-genjutsu-source";
 import { EconomyModelChoices } from "@/components/economy-model-choices";
 import { buildProviderInput, getModel, models, type ModelKind, type RavsModel } from "@/lib/models";
@@ -50,6 +51,7 @@ type User = {
 };
 
 type Generation = {
+  canFinalize?: boolean;
   id: string;
   modelSlug: string;
   prompt: string;
@@ -128,10 +130,11 @@ export function StudioClient() {
   const attempt = useRef<GenerationAttempt | null>(null);
 
   const model = getModel(selected) || models[0];
+  const museSource=museClip(model.modelId);
   const seedSource=seedClip(model.modelId);
   const lastFrame=model.supportsMultipleReferences&&model.parameters?.some(f=>f.name==="end_image_url")&&(model.modelId.startsWith("bytedance/seedance-2.6/")||model.modelId.startsWith("kling-video/v4.5-preview/"));
   const refLimit=lastFrame?1:(model.maxReferences||16)-(imageUrl?1:0);
-  const clipGenjutsu = ["genjutsu-motion","genjutsu-object","genjutsu-restyle"].includes(model.slug)||seedSource;
+  const clipGenjutsu = ["genjutsu-motion","genjutsu-object","genjutsu-restyle"].includes(model.slug)||seedSource||museSource;
   const clipPending = clipGenjutsu && (!videoUrl || clipSeconds===null || !clipToken);
   const apiNotReady = !model.apiVerified;
   // The price shown to the customer must be computed by the SAME backend code
@@ -140,12 +143,13 @@ export function StudioClient() {
     generateAudio:audio,imageUrl,videoUrl,referenceUrls:refs,presetId,modelOptions,clipToken};
   const quoteKey=JSON.stringify(quoteInput);
   const [confirmedQuote,setConfirmedQuote]=useState<{key:string;credits:number;error:string}|null>(null);
+  const [priceRequest,requestPrice]=useState<{key:string}|null>(null);
   const quoteCurrent=confirmedQuote?.key===quoteKey;
   const cost=quoteCurrent?confirmedQuote.credits:0;
   const pricingError=quoteCurrent?confirmedQuote.error:"";
   const pricingPending=!apiNotReady&&!clipPending&&!quoteCurrent;
   useEffect(()=>{
-    if(apiNotReady||clipPending)return;
+    if(apiNotReady||clipPending||museSource&&priceRequest?.key!==quoteKey)return;
     const controller=new AbortController();
     const handle=setTimeout(async()=>{
       try{
@@ -164,7 +168,7 @@ export function StudioClient() {
       }
     },350);
     return()=>{clearTimeout(handle);controller.abort();};
-  },[quoteKey,apiNotReady,clipPending]);
+  },[quoteKey,apiNotReady,clipPending,museSource,priceRequest]);
   const group = params.get("group");
   const linkedTemplate=curatedCreativeDemos.find(item=>item.id===params.get("template"));
   const [chosen,setChosen]=useState<CreativeDemo|undefined>();
@@ -554,9 +558,15 @@ export function StudioClient() {
                 )}
               </div>
 
+              {museSource&&<div className="serviceState">
+                <p>{model.modelId.endsWith("/extend")?"Харьцаа эх видеотой адил байна. Зөвхөн шинэ хэсэг гарна.":"Эх видеоны өөрчлөх хэсгийг тайлбарлана уу."} 4–30 секундийн клип, 20 хүртэл жишиг зураг ашиглана.</p>
+                <p>Үнэ шалгахад тайлбар, файлын холбоосыг Higgsfield-д илгээнэ. Кредит суутгахгүй.</p>
+                <button type="button" className="ytClipToGenjutsu" disabled={clipPending||!prompt.trim()||uploading}
+                  onClick={()=>{setConfirmedQuote(null);requestPrice({key:quoteKey});}}>Muse · Үнэ шалгах</button>
+              </div>}
               {seedSource&&<p className="serviceState">{model.modelId.endsWith("/video-edit")?"Эх клипийн секундийг дээш тоймлож үнэ тооцно.":"Зөвхөн нэмж сунгасан секундээр үнэ тооцно."} 4–30 секундийн эх клип бэлтгэнэ үү.</p>}
               {clipGenjutsu && model.apiVerified &&(
-                <YouTubeGenjutsuSource key={selected} seedance={seedSource}
+                <YouTubeGenjutsuSource key={selected} seedance={seedSource} muse={museSource}
                   minSeconds={model.slug==="genjutsu-motion"?1:4}
                   onPrepared={(url,seconds,proof)=>{setVideoUrl(url);setClipSeconds(seconds);setClipToken(proof);setMessage("Эх видео бэлэн.");}}
                   onSourceChange={()=>{setVideoUrl("");setClipToken("");setClipSeconds(null);}}
@@ -564,7 +574,7 @@ export function StudioClient() {
                 />
               )}
               {clipGenjutsu && videoUrl && !clipToken && <p className="serviceState" role="status">Энэ эх видео үүсгэлтэд бэлэн болоогүй. Эх MP4-гээ дээрх хэсгээр тайрч хугацааг серверээр баталгаажуулна уу.</p>}
-              {clipGenjutsu && !seedSource && model.slug!=="genjutsu-motion" && <p className="serviceState" role="status">Энэ Genjutsu хувилбарт хамгийн багадаа 4 секундын эх видео шаардлагатай. {model.slug==="genjutsu-object"?"1–8 жишиг зураг оруулна уу.":"Одоогийн хэв маягийн preset сонгоно уу."}</p>}
+              {clipGenjutsu && !seedSource && !museSource && model.slug!=="genjutsu-motion" && <p className="serviceState" role="status">Энэ Genjutsu хувилбарт хамгийн багадаа 4 секундын эх видео шаардлагатай. {model.slug==="genjutsu-object"?"1–8 жишиг зураг оруулна уу.":"Одоогийн хэв маягийн preset сонгоно уу."}</p>}
               {presetError&&<p className="serviceState" role="status">{presetError}</p>}
               {model.modelId.startsWith("kling-video/v4.5-preview/")&&<p className="serviceState">{resolution==="480p"?"480p ноорог үүсгэнэ. 1080p хувилбарын үнэ ороогүй.":"1080p видео шууд үүсгэнэ. Нооргийн төлбөр нэмэгдэхгүй."}</p>}
               <div className="inputPreview">{[imageUrl,...refs].filter(Boolean).map((url,index)=><div key={url+index}><img src={url} alt={`Жишиг зураг ${index+1}`}/><button aria-label="Жишиг зураг хасах" onClick={()=>imageUrl===url?setImageUrl(""):setRefs(current=>current.filter(value=>value!==url))}><X size={12}/></button></div>)}{videoUrl&&<button className="ghost" onClick={()=>{setVideoUrl("");setClipToken("");setClipSeconds(null);}}><Video size={14}/> Жишиг видео хасах</button>}</div>
@@ -611,7 +621,7 @@ export function StudioClient() {
                 <button className="generateButton" disabled={!canSubmit} onClick={submit}>
                   {busy ? <LoaderCircle className="spin" size={17} /> : <ArrowUp size={17} />}
                   <span>{busy ? "Илгээж байна" : "Үүсгэх"}</span>
-                  <b>{apiNotReady ? "API баталгаажаагүй" : clipPending ? "Клип шаардлагатай" : pricingPending ? "Үнэ шалгаж байна…" : pricingError ? "Үнэ баталгаажаагүй" : `${cost.toLocaleString("mn-MN")} кредит`}</b>
+                  <b>{apiNotReady ? "API баталгаажаагүй" : clipPending ? "Клип шаардлагатай" : museSource&&priceRequest?.key!==quoteKey ? "Үнэ шалгана уу" : pricingPending ? "Үнэ шалгаж байна…" : pricingError ? "Үнэ баталгаажаагүй" : `${cost.toLocaleString("mn-MN")} кредит`}</b>
                 </button>
               </div>
 
@@ -670,13 +680,14 @@ export function StudioClient() {
                         )}
                       </div>
                       <div className="generationMeta">
-                        <div><b>{itemModel?.name || item.modelSlug}</b><span>{item.costCredits} кредит</span></div>
+                        <div><b>{itemModel?.name || (item.modelSlug==="kling-45-final"?"Kling 4.5 · 1080p":item.modelSlug)}</b><span>{item.costCredits} кредит</span></div>
                         <p>{item.prompt || "Жишиг файлаар бүтээсэн"}</p>
                         {item.warning && <p className="formError" role="status">{item.warning}</p>}
                         {item.status==="FAILED"&&<p className="generationError">Үүсгэлт амжилтгүй боллоо. {item.refunded ? "Кредитийн буцаалт бүртгэгдсэн." : "Кредитийн буцаалтыг шалгаж байна."}</p>}
                         {item.status==="COMPLETED"&&!media&&<p className="generationError">Үр дүнгийн холбоос олдсонгүй. Дахин шинэчилж шалгана уу.</p>}
                         <small>{new Date(item.createdAt).toLocaleString("mn-MN")}</small>
                         <div className="generationFooter">
+                          {item.canFinalize&&<KlingFinalize generationId={item.id} reload={load}/>}
                           {item.status === "SUBMITTED" && <button onClick={() => cancel(item.id)}><X size={12} /> Цуцлах</button>}
                           {item.refunded && <span className="refund"><CheckCircle2 size={12} /> Кредитийн буцаалт бүртгэгдсэн</span>}
                         </div>
@@ -709,7 +720,7 @@ export function StudioClient() {
               <small>CHECKLIST</small>
               <ul className="checkList">
                 <li className={hasInput ? "done" : ""}><i /> Тайлбар эсвэл жишиг</li>
-                <li className={user && cost>0 && !pricingPending && user.credits >= cost ? "done" : ""}><i /> {pricingPending?"Үнийг шалгаж байна":cost.toLocaleString("mn-MN")} кредит</li>
+                <li className={user && cost>0 && !pricingPending && user.credits >= cost ? "done" : ""}><i /> {museSource&&priceRequest?.key!==quoteKey?"Үнэ шалгана уу":pricingPending?"Үнийг шалгаж байна":cost.toLocaleString("mn-MN")} кредит</li>
                 <li className={providerHealth === "ready" ? "done" : ""}><i /> Үүсгэх үйлчилгээ</li>
               </ul>
             </div>
