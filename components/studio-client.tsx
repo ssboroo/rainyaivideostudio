@@ -35,7 +35,7 @@ import { ModelFamilies } from "@/components/model-families";
 import { modelFamilyName, modelVariantLabel } from "@/lib/model-families";
 import { ModelExamples } from "@/components/model-examples";
 import {KlingFinalize} from "./kling-finalize";
-import {museClip,seedClip} from "@/lib/models";
+import {museReference,museClip,seedClip} from "@/lib/models";
 import { YouTubeGenjutsuSource } from "@/components/youtube-genjutsu-source";
 import { EconomyModelChoices } from "@/components/economy-model-choices";
 import { buildProviderInput, getModel, models, type ModelKind, type RavsModel } from "@/lib/models";
@@ -130,7 +130,9 @@ export function StudioClient() {
   const attempt = useRef<GenerationAttempt | null>(null);
 
   const model = getModel(selected) || models[0];
-  const museSource=museClip(model.modelId);
+  const [useReferenceVideo,setReferenceVideo]=useState(false);
+  const referenceMode=museReference(model.modelId);
+  const museSource=museClip(model.modelId)||(referenceMode&&useReferenceVideo);
   const seedSource=seedClip(model.modelId);
   const lastFrame=model.supportsMultipleReferences&&model.parameters?.some(f=>f.name==="end_image_url")&&(model.modelId.startsWith("bytedance/seedance-2.6/")||model.modelId.startsWith("kling-video/v4.5-preview/"));
   const refLimit=lastFrame?1:(model.maxReferences||16)-(imageUrl?1:0);
@@ -216,6 +218,8 @@ export function StudioClient() {
   }, [selected, params.get("duration"), params.get("aspect"), params.get("resolution"),linkedTemplate]);
   useEffect(()=>{
     setImageUrl("");
+    setReferenceVideo(false);
+    requestPrice(null);
     setVideoUrl("");
     setClipToken("");
     setClipSeconds(null);
@@ -322,7 +326,7 @@ export function StudioClient() {
 
   const hasInput = Boolean(model.slug==="ai-influencer" || prompt.trim() || imageUrl || videoUrl || refs.length || Object.values(modelOptions).some(value=>value!==undefined&&value!==null&&value!==""));
   let inputError="";
-  try {buildProviderInput(model,{prompt,imageUrl,videoUrl,referenceUrls:refs,presetId,duration,resolution,aspectRatio:aspect,generateAudio:audio,modelOptions});}catch(e){inputError=e instanceof Error?e.message:"Оролтоо шалгана уу.";}
+  try {buildProviderInput(model,{prompt,imageUrl,videoUrl,clipToken,referenceUrls:refs,presetId,duration,resolution,aspectRatio:aspect,generateAudio:audio,modelOptions});}catch(e){inputError=e instanceof Error?e.message:"Оролтоо шалгана уу.";}
   const canSubmit = !busy && !uploading && !clipPending && !!model.apiVerified && hasInput && !inputError && !pricingPending && !pricingError && cost>0 && !!user && user.credits>=cost && providerHealth==="ready";
 
   async function submit() {
@@ -455,7 +459,7 @@ export function StudioClient() {
                 <h1>{model.name}</h1>
                 <p>{model.description}</p>
               </div>
-              <div className="estimateBadge"><span>Кредитийн тооцоо</span><b>{apiNotReady ? "API бэлэн биш" : clipPending ? "Клип бэлтгэнэ үү" : pricingPending ? "Сервер үнэ бодож байна…" : pricingError ? "Үнэ баталгаажаагүй" : `${cost.toLocaleString("mn-MN")} кредит`}</b></div>
+              <div className="estimateBadge"><span>Кредитийн тооцоо</span><b>{apiNotReady ? "API бэлэн биш" : clipPending ? "Клип бэлтгэнэ үү" : museSource&&priceRequest?.key!==quoteKey ? "Үнэ шалгана уу" : pricingPending ? "Сервер үнэ бодож байна…" : pricingError ? "Үнэ баталгаажаагүй" : `${cost.toLocaleString("mn-MN")} кредит`}</b></div>
             </div>
 
             <TemplatePicker disabled={busy||uploading} onApply={applyTemplate}/>
@@ -529,7 +533,7 @@ export function StudioClient() {
                     />
                   </label>
                 )}
-                {model.supportsVideo && !clipGenjutsu && (
+                {model.supportsVideo && !referenceMode && !clipGenjutsu && (
                   <label className={"referenceSlot " + (videoUrl ? "filled" : "")}>
                     <Video size={17} />
                     <span>{videoUrl ? "Эх видео бэлэн" : "Эх видео"}</span>
@@ -558,8 +562,16 @@ export function StudioClient() {
                 )}
               </div>
 
+              {referenceMode&&<div className="serviceState">
+                <label><input type="checkbox" checked={useReferenceVideo} disabled={uploading||busy}
+                  onChange={event=>{
+                    setReferenceVideo(event.target.checked);setVideoUrl("");setClipSeconds(null);setClipToken("");
+                    requestPrice(null);setConfirmedQuote(null);
+                  }}/> Жишиг видео нэмэх</label>
+                <p>Нэг клипийг дангаар нь эсвэл 20 хүртэл зурагтай хослуулна. Тайлбартаа @Video1, @Image1 гэж заагаарай.</p>
+              </div>}
               {museSource&&<div className="serviceState">
-                <p>{model.modelId.endsWith("/extend")?"Харьцаа эх видеотой адил байна. Зөвхөн шинэ хэсэг гарна.":"Эх видеоны өөрчлөх хэсгийг тайлбарлана уу."} 4–30 секундийн клип, 20 хүртэл жишиг зураг ашиглана.</p>
+                <p>{referenceMode?"Жишиг видеоны хөдөлгөөнөөс юуг ашиглахаа бичээрэй.":model.modelId.endsWith("/extend")?"Харьцаа эх видеотой адил байна. Зөвхөн шинэ хэсэг гарна.":"Эх видеоны өөрчлөх хэсгийг тайлбарлана уу."} 4–30 секундийн клип, 20 хүртэл жишиг зураг ашиглана.</p>
                 <p>Үнэ шалгахад тайлбар, файлын холбоосыг Higgsfield-д илгээнэ. Кредит суутгахгүй.</p>
                 <button type="button" className="ytClipToGenjutsu" disabled={clipPending||!prompt.trim()||uploading}
                   onClick={()=>{setConfirmedQuote(null);requestPrice({key:quoteKey});}}>Muse · Үнэ шалгах</button>

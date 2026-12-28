@@ -93,7 +93,8 @@ export function modelGuide(m:RavsModel){
  if(id==="meta/muse-video-2.0/edit")tips.unshift("Юуг хэвээр үлдээхээ бичээрэй. 20 хүртэл жишиг зураг нэмж болно.");
  if(id==="meta/muse-image-2.0/edit")tips.unshift("1–10 зураг оруулж, өөрчлөх болон хэвээр үлдээх хэсгүүдээ тодорхой бичээрэй.");
  if(id==="kling-video/v4.5-preview/image-to-video")tips.unshift("Эхний кадрыг заавал, төгсгөлийн кадрыг хүсвэл нэмж оруулна. Ноорог болон 1080p хувилбарыг тусад нь тооцно.");
- if(id==="alibaba/happy-wan-prime/reference-to-video"||id==="meta/muse-video-2.0/reference-to-video")tips.unshift("Зөвхөн зураг ашиглана. Эх зургийг оролцуулаад "+m.maxReferences+" хүртэл зураг оруулна.");
+ if(id==="meta/muse-video-2.0/reference-to-video")tips.unshift("20 хүртэл зураг эсвэл нэг клип сонгоно. Хослуулж болно. Тайлбартаа @Image1, @Video1 гэж заана.");
+ if(id==="alibaba/happy-wan-prime/reference-to-video")tips.unshift("Зөвхөн зураг ашиглана. Эх зургийг оролцуулаад "+m.maxReferences+" хүртэл зураг оруулна.");
  if(/motion-control/.test(id))tips.push('Дүрийн чиглэлийг зураг эсвэл видеоноос дагах сонголттой. Эх дууг хадгалах эсэхээ тусад нь сонго.');
  if(/restyle/.test(id))tips.push('Эх видео 4 секундээс багагүй, 200 MiB-аас ихгүй. 30 секундээс урт бол эхний 30 секундийг ашиглана. 0–5 жишиг зураг; нэг зураг 64 MiB хүртэл.');
  if(/image-to-video|first-last-frame/.test(id))tips.push('Эхний зураг нь дүр, орчин, кадрыг өгнө. Дэмждэг бол төгсгөлийн зураг нь сүүлийн кадрыг чиглүүлнэ.');

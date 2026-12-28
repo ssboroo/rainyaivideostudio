@@ -15,6 +15,8 @@ export function YouTubeGenjutsuSource({onPrepared,onSourceChange,onProcessing,mu
  const [message,setMessage]=useState("");
  const [localPreview,setLocalPreview]=useState("");
  const videoRef=useRef<HTMLVideoElement>(null);
+ const processing=useRef<AbortController|null>(null);
+ useEffect(()=>()=>{processing.current?.abort();onProcessing(false);},[onProcessing]);
  const seconds=to-from;
  const validTimes=Number.isFinite(from)&&Number.isFinite(to)&&from>=0&&to<=3600&&seconds>=minSeconds&&seconds<=30;
  useEffect(()=>{onProcessing(busy);},[busy,onProcessing]);
@@ -40,11 +42,13 @@ export function YouTubeGenjutsuSource({onPrepared,onSourceChange,onProcessing,mu
   videoRef.current.currentTime=from;void videoRef.current.play().catch(()=>setMessage("Видео тоглуулах боломжгүй."));
  }
  async function action(endpoint:"/api/clips/export"|"/api/clips/prepare"){
-  if(busy||!file||!rights||!validTimes)return;
+  if(busy||processing.current||!file||!rights||!validTimes)return;
+  const controller=new AbortController();
+  processing.current=controller;
   setBusy(true);setMessage("Видеоны сонгосон хэсгийг боловсруулж байна…");
   try{
    const body=new FormData();body.append("file",file);body.append("start",String(from));body.append("end",String(to));body.append("confirmRights","true");
-   const response=await fetch(endpoint,{method:"POST",body,credentials:"same-origin"});
+   const response=await fetch(endpoint,{method:"POST",body,credentials:"same-origin",signal:controller.signal});
    if(!response.ok){const d=await response.json().catch(()=>({error:"Видео боловсруулах боломжгүй."}));throw new Error(d.error||"Клип боловсруулах боломжгүй.");}
    if(endpoint==="/api/clips/export"){
     if(!response.headers.get("content-type")?.includes("video/mp4"))throw new Error("MP4 файл ирсэнгүй.");
@@ -56,11 +60,12 @@ export function YouTubeGenjutsuSource({onPrepared,onSourceChange,onProcessing,mu
    }else{
     const result=await response.json();
     if(typeof result.videoUrl!=="string"||typeof result.clipToken!=="string"||typeof result.duration!=="number")throw Error("Клипийн мэдээлэл буруу.");
+    if(controller.signal.aborted)return;
     onPrepared(result.videoUrl,result.duration,result.clipToken);
     setMessage("Бэлэн! үүсгэлтэд ашиглах клип сервер дээр бэлтгэгдлээ.");
    }
   }catch(e){setMessage(e instanceof Error?e.message:"Алдаа гарлаа.");}
-  finally{setBusy(false);}
+  finally{processing.current=null;setBusy(false);}
  }
  return <section className="ytGenjutsu" aria-label="Эх видео бэлтгэх">
   <div className="ytGenjutsuHeading"><span><Clapperboard size={20}/></span><div><b>{muse?"Muse · Эх видеогоор бүтээх":seedance?"Seedance · Эх видеогоор бүтээх":"Genjutsu · Эх видеогоор бүтээх"}</b><small>Өөрийн MP4 / iPhone MOV видеог тайрч, хөдөлгөөн шилжүүлэхэд бэлтгэнэ</small></div></div>
