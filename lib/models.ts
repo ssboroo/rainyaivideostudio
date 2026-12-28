@@ -208,8 +208,11 @@ const imageLimits:Readonly<Record<string,number>>={
  "alibaba/happy-wan-prime/reference-to-video":50,
 };
 const framePair=(id:string)=>id==="kling-video/v4.5-preview/image-to-video"||/^bytedance\/seedance-2\.6\/(flash\/)?image-to-video$/.test(id);
+export const museReference=(id:string)=>id==="meta/muse-video-2.0/reference-to-video";
 export const museClip=(id:string)=>id==="meta/muse-video-2.0/edit"||id==="meta/muse-video-2.0/extend";
 export const seedClip=(id:string)=>/^bytedance\/seedance-2\.6\/(flash\/)?video-(edit|extend)$/.test(id);
+export const needsMuseEstimate=(id:string,input:Record<string,unknown>)=>
+ museClip(id)||(museReference(id)&&input.video_urls!==undefined);
 const sourceClip=(id:string)=>seedClip(id)||museClip(id);
 const seedRefs=(id:string)=>/^bytedance\/seedance-2\.6\/(flash\/)?reference-to-video$/.test(id);
 function enrichModel(model:RavsModel):RavsModel {
@@ -298,8 +301,8 @@ export function buildProviderInput(model:RavsModel,raw:Record<string,unknown>){
    throw new Error("20 хүртэл жишиг зураг оруулна уу.");
   if(!Array.isArray(others)||(framePair(model.modelId)&&others.length>1))
    throw new Error("Жишиг зургийн тоог шалгана уу.");
-  if((raw.videoUrl&&!sourceClip(model.modelId))||raw.audioUrl||extra.video_urls||extra.audio_urls||raw.videoUrls||raw.audioUrls)
-   throw new Error(sourceClip(model.modelId)?"Нэмэлт видео, дуу энэ горимд дэмжигдэхгүй.":"Энэ горим зөвхөн зураг авна.");
+  if((raw.videoUrl&&!sourceClip(model.modelId)&&!museReference(model.modelId))||raw.audioUrl||extra.video_urls||extra.audio_urls||raw.videoUrls||raw.audioUrls)
+   throw new Error(sourceClip(model.modelId)||museReference(model.modelId)?"Нэмэлт видео, дуу энэ горимд дэмжигдэхгүй.":"Энэ горим зөвхөн зураг авна.");
   for(const value of [...(raw.imageUrl?[raw.imageUrl]:[]),...others]){
    const parsed=url(value);
    if(!parsed||!parsed.startsWith("https://")||new URL(parsed).username||new URL(parsed).password)
@@ -307,6 +310,13 @@ export function buildProviderInput(model:RavsModel,raw:Record<string,unknown>){
   }
  }
  const image=url(raw.imageUrl),video=url(raw.videoUrl),refs=urls(raw.referenceUrls,model.maxReferences||8);
+ if(museReference(model.modelId)){
+  if(raw.videoUrl&&(!video||!video.startsWith("https://")||typeof raw.clipToken!=="string"||!raw.clipToken))
+   throw new Error("Жишиг видеог өөрийн файлаас бэлтгэнэ үү.");
+  if(!image&&!refs.length&&!video)throw new Error("Жишиг зураг эсвэл видео оруулна уу.");
+  if(raw.video_urls||raw.audio_urls||extra.video_url||extra.audio_url)
+   throw new Error("Жишиг видеог клип бэлтгэх хэсгээр оруулна уу.");
+ }
  const candidates:Record<string,unknown>={
   prompt:typeof raw.prompt==="string"?(["qwen-image-3","qwen-image-3-edit"].includes(model.slug)?prepareQwenMongolianPrompt(raw.prompt,model.slug==="qwen-image-3-edit"?"edit":"create"):raw.prompt.trim()):undefined,
   duration:raw.duration===undefined?undefined:Number(raw.duration),resolution:raw.resolution,aspect_ratio:raw.aspectRatio,
@@ -324,7 +334,8 @@ export function buildProviderInput(model:RavsModel,raw:Record<string,unknown>){
   if(value===undefined||value===""&&!field.required)value=field.default;
   value=validateParameter(field,value);if(value!==undefined)input[field.name]=value;
  }
- if(sourceClip(model.modelId)&&Array.isArray(input.image_urls)&&!input.image_urls.length)delete input.image_urls;
+ if(museReference(model.modelId)&&!video)delete input.video_urls;
+ if((sourceClip(model.modelId)||museReference(model.modelId))&&Array.isArray(input.image_urls)&&!input.image_urls.length)delete input.image_urls;
  if(model.modelId.startsWith("marketing-studio/image")&&input.enhance_prompt&&(!input.preset_id||!(input.image_urls as unknown[])?.length))throw new Error("Зарын хэв маяг болон бүтээгдэхүүний зураг сонгоно уу.");
  if(model.slug==="qwen-image-3"||model.slug==="qwen-image-3-edit")if(input.enable_thinking===true&&input.prompt_extend===false)throw new Error("Сэтгэх горимд тайлбар сайжруулалтыг идэвхжүүлнэ үү.");
  if(["genjutsu-motion","genjutsu-object"].includes(model.slug)&&Array.isArray(input.image_urls)&&input.image_urls.length>8)throw new Error("Хамгийн ихдээ 8 жишиг зураг оруулна уу.");

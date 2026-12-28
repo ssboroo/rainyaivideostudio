@@ -193,7 +193,7 @@ test('Muse requires ownership, fresh decimal USD and explicit spending cap',asyn
  const {issueClipProof}=await tsImport('../lib/clip-proof.ts',{parentURL:import.meta.url});
  const old=process.env.SESSION_SECRET;process.env.SESSION_SECRET='testing-secret-0123456789-hmac-security-key';
  try{
-  for(const mode of ['edit','extend']){
+  for(const mode of ['edit','extend','reference-to-video']){
    const {service,deps,calls,rows}=fixture(),videoUrl='https://cdn.example.com/owned.mp4';
    const options={idempotencyKey:'muse-test-key',maxCredits:9000};
    const raw={modelSlug:'meta-muse-video-2-0-'+mode,videoUrl,prompt:'sky',duration:10};
@@ -202,6 +202,7 @@ test('Muse requires ownership, fresh decimal USD and explicit spending cap',asyn
    for(const token of [undefined,issueClipProof('user-b',videoUrl,6),issueClipProof('user-a',videoUrl,3)]){
     await assert.rejects(service.create('user-a',{...raw,clipToken:token},options));
    }
+   await assert.rejects(service.create('user-a',{...raw,clipToken:issueClipProof('user-a',videoUrl+'2',6)},options));
    assert.equal(estimates,0);
    raw.clipToken=issueClipProof('user-a',videoUrl,6);
    await assert.rejects(service.create('user-a',raw,{...options,maxCredits:1}),{status:409});
@@ -212,6 +213,12 @@ test('Muse requires ownership, fresh decimal USD and explicit spending cap',asyn
    assert.equal(calls.reserves,0);
    deps.estimateMuse=valid;await service.create('user-a',raw,options);
    assert.equal(estimates,2);assert.deepEqual(rows[0].input,quoted);
+   if(mode==='reference-to-video'){
+    assert.deepEqual(quoted.video_urls,[videoUrl]);assert.equal(quoted.clipToken,undefined);
+    assert.equal(quoted.video_url,undefined);assert.equal(quoted.image_urls,undefined);
+    assert.equal((await service.create('user-a',raw,options)).reused,true);
+    assert.equal(calls.submits,1);assert.equal(estimates,2);
+   }
    assert.equal(rows[0].costCredits,Math.ceil(3900*1.9/(100000/12000)));
   }
  }finally{if(old===undefined)delete process.env.SESSION_SECRET;else process.env.SESSION_SECRET=old;}

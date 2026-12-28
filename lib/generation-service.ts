@@ -5,7 +5,7 @@ import { Generation, GenerationStatus, Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { env, higgsfieldKeyConfigured } from "@/lib/env";
 import {eligibleDraft,finalModel} from "./kling-draft";
-import { museClip, getModel, buildProviderInput } from "@/lib/models";
+import { needsMuseEstimate, getModel, buildProviderInput } from "@/lib/models";
 import {quoteMuse,quoteFinalSeconds,quoteValidatedGeneration} from "@/lib/generation-credit-quote";
 import { reserveCredits, refundGeneration, markTerminalAndRefund } from "@/lib/credits";
 import { estimateMuse, submitGeneration, getGenerationStatus, cancelGeneration, mapProviderStatus } from "@/lib/higgsfield";
@@ -88,7 +88,7 @@ export function createGenerationService(deps: typeof defaults = defaults) {
     let cost: number;
     try {
       await ensureLiveHiggsfieldTariffs();
-      cost = draft?quoteFinalSeconds(draft.seconds):museClip(model.modelId)
+      cost = draft?quoteFinalSeconds(draft.seconds):needsMuseEstimate(model.modelId,input)
         ?(await quoteMuse(userId,model,input,raw.clipToken,deps.estimateMuse)).credits
         :quoteValidatedGeneration(userId,model,input,raw.clipToken).credits;
     } catch(error) {

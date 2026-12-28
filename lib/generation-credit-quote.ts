@@ -1,5 +1,5 @@
 import {liveProviderCostUsd} from "./higgsfield-live-feed.ts";
-import {museClip,seedClip,type RavsModel} from "./models.ts";
+import {needsMuseEstimate,museReference,seedClip,type RavsModel} from "./models.ts";
 import {estimateCredits} from "./model-credit-estimate.ts";
 import {readClipProof} from "./clip-proof.ts";
 import {creditsForUsd,PricingUnavailableError} from "./api-pricing.ts";
@@ -42,8 +42,12 @@ export function quoteFinalSeconds(seconds:number){
 }
 export async function quoteMuse(userId:string|null,model:RavsModel,input:Record<string,unknown>,token:unknown,
  estimate:(id:string,input:Record<string,unknown>)=>Promise<Record<string,unknown>>){
- if(!userId||!model.apiVerified||!museClip(model.modelId))throw new PricingUnavailableError("Нэвтэрч загвараа шалгана уу.");
- const seconds=readClipProof(token,userId,input.video_url);
+ if(!userId||!model.apiVerified||!needsMuseEstimate(model.modelId,input))throw new PricingUnavailableError("Нэвтэрч загвараа шалгана уу.");
+ const videos=input.video_urls;
+ const reference=museReference(model.modelId);
+ if(reference&&(!Array.isArray(videos)||videos.length!==1||input.video_url!==undefined||input.audio_urls!==undefined))
+  throw new PricingUnavailableError("Нэг баталгаажсан жишиг видео сонгоно уу.");
+ const seconds=readClipProof(token,userId,reference&&Array.isArray(videos)?videos[0]:input.video_url);
  if(seconds===null||seconds<4||seconds>30)throw new PricingUnavailableError("Өөрийн 4–30 секундийн эх клипийг дахин бэлтгэнэ үү.");
  const live=liveProviderCostUsd(model.modelId,{...input,__verifiedClipSeconds:seconds});
  try {

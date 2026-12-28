@@ -71,3 +71,22 @@ for(const mode of ['edit','extend'])test('Muse clip '+mode,()=>{
  for(const bad of [{duration:3},{duration:31},{resolution:'1080p'},{videoUrl:''},{audioUrl:last},{imageUrl,referenceUrls:Array(20).fill(last)}])
   assert.throws(()=>buildProviderInput(m,{...raw,...bad}));
 });
+test('Muse video reference supports video alone or alongside 20 ordered images, never static pricing',()=>{
+ const m=model('meta/muse-video-2.0/reference-to-video');
+ const raw={prompt,videoUrl:'https://example.org/clip.mp4',clipToken:'checked-server-side'};
+ const video=buildProviderInput(m,raw);
+ assert.deepEqual(video.video_urls,[raw.videoUrl]);
+ assert.equal(video.image_urls,undefined);
+ const referenceUrls=Array.from({length:20},(_,i)=>'https://example.org/'+i+'.png');
+ const mixed=buildProviderInput(m,{...raw,referenceUrls});
+ assert.deepEqual(mixed.image_urls,referenceUrls);
+ assert.deepEqual(mixed.video_urls,[raw.videoUrl]);
+ assert.throws(()=>quoteApiCredits(m.modelId,mixed));
+ assert.throws(()=>quoteApiCredits(m.modelId,video));
+ const images=buildProviderInput(m,{prompt,referenceUrls});
+ assert.equal(images.video_urls,undefined);
+ assert.ok(quoteApiCredits(m.modelId,images)>0);
+ for(const bad of [{imageUrl},{videoUrl:'http://example.org/clip.mp4'},{videoUrls:[raw.videoUrl]},
+  {audioUrl:last},{modelOptions:{video_urls:[last]}},{clipToken:''}])
+  assert.throws(()=>buildProviderInput(m,{...raw,referenceUrls,...bad}));
+});
