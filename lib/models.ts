@@ -204,10 +204,13 @@ const existingModels: RavsModel[] = [
 
 const imageLimits:Readonly<Record<string,number>>={
  "meta/muse-image-2.0/edit":10,
+ "sand/magi-2/reference-to-video":10,
  "meta/muse-video-2.0/reference-to-video":20,
  "alibaba/happy-wan-prime/reference-to-video":50,
 };
-const framePair=(id:string)=>id==="kling-video/v4.5-preview/image-to-video"||/^bytedance\/seedance-2\.6\/(flash\/)?image-to-video$/.test(id);
+export const magiModel=(id:string)=>/^sand\/magi-2\/(text|image|reference)-to-video$/.test(id);
+export const magiEstimate=(id:string,requested:unknown)=>magiModel(id)&&(id!=="sand/magi-2/text-to-video"||requested===true);
+const framePair=(id:string)=>id==="sand/magi-2/image-to-video"||id==="kling-video/v4.5-preview/image-to-video"||/^bytedance\/seedance-2\.6\/(flash\/)?image-to-video$/.test(id);
 export const museReference=(id:string)=>id==="meta/muse-video-2.0/reference-to-video";
 export const museClip=(id:string)=>id==="meta/muse-video-2.0/edit"||id==="meta/muse-video-2.0/extend";
 export const seedClip=(id:string)=>/^bytedance\/seedance-2\.6\/(flash\/)?video-(edit|extend)$/.test(id);
@@ -294,6 +297,8 @@ function validateParameter(field:HfParameter,value:unknown):unknown {
 export function buildProviderInput(model:RavsModel,raw:Record<string,unknown>){
  if(!model.apiVerified)throw new Error(model.apiReason||"Энэ загварын API холболтыг баталгаажуулж байна.");
  const extra=objectValue(raw.modelOptions);
+ if(magiModel(model.modelId)&&(raw.video_urls||raw.audio_urls||extra.video_url||extra.audio_url||extra.end_image_url||extra.image_urls))
+  throw new Error("MAGI-2 горимд зургийн талбарыг ашиглана уу.");
  if(Array.isArray(raw.referenceUrls)&&raw.referenceUrls.length+(raw.imageUrl?1:0)>(model.maxReferences||8))throw new Error("Жишиг материалын тоо хэтэрсэн байна.");
  if(imageLimits[model.modelId]||framePair(model.modelId)||seedRefs(model.modelId)||sourceClip(model.modelId)){
   const others=raw.referenceUrls??[];

@@ -37,7 +37,7 @@ export function estimatePackContribution(priceMnt:number,credits:number) {
 export class PricingUnavailableError extends Error {}
 const unavailable = () => { throw new PricingUnavailableError('Энэ тохиргооны API өртгийг баталгаажуулж байна. Өөр загвар сонгоно уу.'); };
 export function providerCostUsd(id: string, input: Record<string, unknown>): number {
-  if(["meta/muse-video-2.0/edit","meta/muse-video-2.0/extend","kling-video/v4.5-preview/finalize-draft"].includes(id))return unavailable();
+  if(["sand/magi-2/image-to-video","sand/magi-2/reference-to-video","meta/muse-video-2.0/edit","meta/muse-video-2.0/extend","kling-video/v4.5-preview/finalize-draft"].includes(id))return unavailable();
   if (id==='alibaba/happy-wan-prime/reference-to-video'||id==='meta/muse-video-2.0/reference-to-video'||id==='meta/muse-image-2.0/edit') {
     // Only image guides are supported. Never price video seconds as free references.
     if (input.video_urls!==undefined||input.audio_urls!==undefined||input.video_url!==undefined) return unavailable();

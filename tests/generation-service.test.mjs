@@ -252,3 +252,32 @@ test('Muse checks each ordered video proof and their total before estimating or 
   assert.equal(calls.reserves,1);
  }finally{if(old===undefined)delete process.env.SESSION_SECRET;else process.env.SESSION_SECRET=old;}
 });
+
+test('MAGI-2 validates ordered image ownership and rechecks the estimate without sending proofs',async()=>{
+ const {issueImageProof}=await tsImport('../lib/image-upload-proof.ts',{parentURL:import.meta.url});
+ const old=process.env.SESSION_SECRET;process.env.SESSION_SECRET='testing-secret-0123456789-hmac-security-key';
+ try{
+  for(const mode of ['image','reference','text']){
+   const {service,deps,calls,rows}=fixture();
+   const urls=['https://cdn.example.com/1.jpg','https://cdn.example.com/2.jpg'];
+   const imageProofs=urls.map(url=>issueImageProof('user-a',url));
+   const raw={modelSlug:'sand-magi-2-'+mode+'-to-video',prompt:'sky',duration:10,
+    ...(mode==='text'?{accountQuote:true}:{imageUrl:urls[0],referenceUrls:urls.slice(1),imageProofs})};
+   const options={idempotencyKey:'magi-price-check',maxCredits:400};
+   let estimated,usd='0.80',n=0;
+   deps.estimateMagi=async(id,input)=>{n++;estimated=input;return {usd};};
+   if(mode!=='text'){
+    for(const proofs of [undefined,imageProofs.toReversed(),urls.map(url=>issueImageProof('user-b',url))])
+     await assert.rejects(service.create('user-a',{...raw,imageProofs:proofs},options),{status:422});
+   }
+   assert.equal(n,0);
+   await assert.rejects(service.create('user-a',raw,options),{status:409});
+   usd='';await assert.rejects(service.create('user-a',raw,options),{status:422});
+   assert.equal(calls.reserves,0);
+   usd='0.40';await service.create('user-a',raw,options);
+   assert.equal(rows[0].costCredits,Math.ceil(.4*3900*1.9/(100000/12000)));
+   assert.equal(estimated.imageProofs,undefined);assert.deepEqual(estimated,rows[0].input);
+   assert.equal(calls.submits,1);assert.equal(n,3);
+  }
+ }finally{if(old===undefined)delete process.env.SESSION_SECRET;else process.env.SESSION_SECRET=old;}
+});

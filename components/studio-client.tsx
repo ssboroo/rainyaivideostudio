@@ -35,7 +35,7 @@ import { ModelFamilies } from "@/components/model-families";
 import { modelFamilyName, modelVariantLabel } from "@/lib/model-families";
 import { ModelExamples } from "@/components/model-examples";
 import {KlingFinalize} from "./kling-finalize";
-import {museReference,museClip,seedClip} from "@/lib/models";
+import {magiModel,museReference,museClip,seedClip} from "@/lib/models";
 import { YouTubeGenjutsuSource } from "@/components/youtube-genjutsu-source";
 import { EconomyModelChoices } from "@/components/economy-model-choices";
 import { buildProviderInput, getModel, models, type ModelKind, type RavsModel } from "@/lib/models";
@@ -136,13 +136,17 @@ export function StudioClient() {
   const totalSeconds=clips.reduce((sum,c)=>sum+c.seconds,0);
   const referenceMode=museReference(model.modelId);
   const museSource=museClip(model.modelId)||(referenceMode&&useReferenceVideo);
+  const magi=magiModel(model.modelId);
+  const explicitQuote=museSource||magi;
+  const [imageProofs,setImageProofs]=useState<Record<string,string>>({});
+  const magiFields=magi?{accountQuote:true,imageProofs:[imageUrl,...refs].filter(Boolean).map(url=>imageProofs[url])}:{};
   const multi=referenceMode&&useReferenceVideo;
   const clipFields=multi?{videoUrl:"",videoUrls:clips.map(c=>c.url),clipToken:clips.map(c=>c.proof)}:{videoUrl,clipToken};
   function updateClips(next:typeof clips){
     setClips(next);requestPrice(null);setConfirmedQuote(null);
   }
   const seedSource=seedClip(model.modelId);
-  const lastFrame=model.supportsMultipleReferences&&model.parameters?.some(f=>f.name==="end_image_url")&&(model.modelId.startsWith("bytedance/seedance-2.6/")||model.modelId.startsWith("kling-video/v4.5-preview/"));
+  const lastFrame=model.supportsMultipleReferences&&model.parameters?.some(f=>f.name==="end_image_url")&&(magi||model.modelId.startsWith("bytedance/seedance-2.6/")||model.modelId.startsWith("kling-video/v4.5-preview/"));
   const refLimit=lastFrame?1:(model.maxReferences||16)-(imageUrl?1:0);
   const clipGenjutsu = ["genjutsu-motion","genjutsu-object","genjutsu-restyle"].includes(model.slug)||seedSource||museSource;
   const clipPending = clipGenjutsu && (multi?!clips.length:(!videoUrl || clipSeconds===null || !clipToken));
@@ -150,7 +154,7 @@ export function StudioClient() {
   // The price shown to the customer must be computed by the SAME backend code
   // that reserves credits, using the SAME complete model input.
   const quoteInput={modelSlug:selected,prompt,duration,resolution,aspectRatio:aspect,
-    generateAudio:audio,imageUrl,...clipFields,referenceUrls:refs,presetId,modelOptions};
+    generateAudio:audio,imageUrl,...clipFields,...magiFields,referenceUrls:refs,presetId,modelOptions};
   const quoteKey=JSON.stringify(quoteInput);
   const [confirmedQuote,setConfirmedQuote]=useState<{key:string;credits:number;error:string}|null>(null);
   const [priceRequest,requestPrice]=useState<{key:string}|null>(null);
@@ -159,7 +163,7 @@ export function StudioClient() {
   const pricingError=quoteCurrent?confirmedQuote.error:"";
   const pricingPending=!apiNotReady&&!clipPending&&!quoteCurrent;
   useEffect(()=>{
-    if(apiNotReady||clipPending||museSource&&priceRequest?.key!==quoteKey)return;
+    if(apiNotReady||clipPending||explicitQuote&&priceRequest?.key!==quoteKey)return;
     const controller=new AbortController();
     const handle=setTimeout(async()=>{
       try{
@@ -178,7 +182,7 @@ export function StudioClient() {
       }
     },350);
     return()=>{clearTimeout(handle);controller.abort();};
-  },[quoteKey,apiNotReady,clipPending,museSource,priceRequest]);
+  },[quoteKey,apiNotReady,clipPending,explicitQuote,priceRequest]);
   const group = params.get("group");
   const linkedTemplate=curatedCreativeDemos.find(item=>item.id===params.get("template"));
   const [chosen,setChosen]=useState<CreativeDemo|undefined>();
@@ -226,6 +230,7 @@ export function StudioClient() {
   }, [selected, params.get("duration"), params.get("aspect"), params.get("resolution"),linkedTemplate]);
   useEffect(()=>{
     setImageUrl("");
+    setImageProofs({});
     setReferenceVideo(false);setClips([]);
     requestPrice(null);
     setVideoUrl("");
@@ -295,6 +300,7 @@ export function StudioClient() {
 
   async function upload(file: File, kind: "image" | "video" | "ref") {
     if(uploading)return;
+    if(magi&&file.size>=30000000)throw new Error("MAGI-2 зураг бүр 30 МБ-аас бага байна.");
     if(kind==="ref"&&refs.length>=refLimit)throw new Error("Зургийн дээд хязгаарт хүрсэн байна.");
     const allowed=["image/png","image/jpeg","image/webp","video/mp4"];
     if(!allowed.includes(file.type))throw new Error("PNG, JPG, WebP зураг эсвэл MP4 видео оруулна уу.");
@@ -307,7 +313,7 @@ export function StudioClient() {
     const signed = await fetch("/api/uploads/sign", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ contentType: file.type }),
+      body: JSON.stringify({ contentType: file.type, imageProof:magi }),
     });
     const signedData = await signed.json();
     if (!signed.ok) throw new Error(signedData.error || "Upload sign алдаа");
@@ -322,6 +328,11 @@ export function StudioClient() {
 
     const publicUrl = signedData.public_url;
     if(typeof publicUrl!=="string"||!publicUrl.startsWith("https://"))throw new Error("Файлын холбоос буруу байна.");
+    if(magi){
+      const proof=signedData.imageProof;
+      if(typeof proof!=="string")throw new Error("Зургийн эзэмшлийг баталгаажуулж чадсангүй.");
+      setImageProofs(current=>({...current,[publicUrl]:proof}));
+    }
     if (kind === "image") setImageUrl(publicUrl);
     else if (kind === "video") { setVideoUrl(publicUrl); setClipToken(""); setClipSeconds(null); }
     else {
@@ -343,7 +354,7 @@ export function StudioClient() {
     setBusy(true);
     setMessage("");
     try {
-      const input = { modelSlug: selected, prompt, duration, resolution, aspectRatio: aspect, generateAudio: audio, imageUrl, ...clipFields, referenceUrls: refs, presetId, modelOptions };
+      const input = { modelSlug: selected, prompt, duration, resolution, aspectRatio: aspect, generateAudio: audio, imageUrl, ...clipFields, ...magiFields, referenceUrls: refs, presetId, modelOptions };
       let storage: Storage | undefined;
       try { storage = window.sessionStorage; } catch { /* In-memory retry ID remains available. */ }
       attempt.current = await generationAttempt(user.id, JSON.stringify(input), attempt.current, storage);
@@ -467,7 +478,7 @@ export function StudioClient() {
                 <h1>{model.name}</h1>
                 <p>{model.description}</p>
               </div>
-              <div className="estimateBadge"><span>Кредитийн тооцоо</span><b>{apiNotReady ? "API бэлэн биш" : clipPending ? "Клип бэлтгэнэ үү" : museSource&&priceRequest?.key!==quoteKey ? "Үнэ шалгана уу" : pricingPending ? "Сервер үнэ бодож байна…" : pricingError ? "Үнэ баталгаажаагүй" : `${cost.toLocaleString("mn-MN")} кредит`}</b></div>
+              <div className="estimateBadge"><span>Кредитийн тооцоо</span><b>{apiNotReady ? "API бэлэн биш" : clipPending ? "Клип бэлтгэнэ үү" : explicitQuote&&priceRequest?.key!==quoteKey ? "Үнэ шалгана уу" : pricingPending ? "Сервер үнэ бодож байна…" : pricingError ? "Үнэ баталгаажаагүй" : `${cost.toLocaleString("mn-MN")} кредит`}</b></div>
             </div>
 
             <TemplatePicker disabled={busy||uploading} onApply={applyTemplate}/>
@@ -590,6 +601,12 @@ export function StudioClient() {
                   {(clips.length===5||totalSeconds>26)&&<p>Нэмэхийн тулд нэг клип хасна уу.</p>}
                 </>}
               </div>}
+              {magi&&<div className="serviceState">
+                <p>{lastFrame?"Эхний зураг заавал, сүүлийн кадр сонголтоор.":model.supportsImage?"1–10 жишиг зураг ашиглана.":"Үүсгэх видеогоо тайлбарлана уу."} 1080p · 4–30 секунд.</p>
+                <p>Үнэ шалгахад тайлбар болон сонгосон зургийн холбоосыг Higgsfield-д илгээнэ. Кредит суутгахгүй.</p>
+                <button type="button" className="ytClipToGenjutsu" disabled={uploading||busy||!!inputError}
+                  onClick={()=>{setConfirmedQuote(null);requestPrice({key:quoteKey});}}>MAGI-2 · Үнэ шалгах</button>
+              </div>}
               {museSource&&<div className="serviceState">
                 <p>{referenceMode?"Жишиг видеоны хөдөлгөөнөөс юуг ашиглахаа бичээрэй.":model.modelId.endsWith("/extend")?"Харьцаа эх видеотой адил байна. Зөвхөн шинэ хэсэг гарна.":"Эх видеоны өөрчлөх хэсгийг тайлбарлана уу."} 4–30 секундийн клип, 20 хүртэл жишиг зураг ашиглана.</p>
                 <p>Үнэ шалгахад тайлбар, файлын холбоосыг Higgsfield-д илгээнэ. Кредит суутгахгүй.</p>
@@ -660,7 +677,7 @@ export function StudioClient() {
                 <button className="generateButton" disabled={!canSubmit} onClick={submit}>
                   {busy ? <LoaderCircle className="spin" size={17} /> : <ArrowUp size={17} />}
                   <span>{busy ? "Илгээж байна" : "Үүсгэх"}</span>
-                  <b>{apiNotReady ? "API баталгаажаагүй" : clipPending ? "Клип шаардлагатай" : museSource&&priceRequest?.key!==quoteKey ? "Үнэ шалгана уу" : pricingPending ? "Үнэ шалгаж байна…" : pricingError ? "Үнэ баталгаажаагүй" : `${cost.toLocaleString("mn-MN")} кредит`}</b>
+                  <b>{apiNotReady ? "API баталгаажаагүй" : clipPending ? "Клип шаардлагатай" : explicitQuote&&priceRequest?.key!==quoteKey ? "Үнэ шалгана уу" : pricingPending ? "Үнэ шалгаж байна…" : pricingError ? "Үнэ баталгаажаагүй" : `${cost.toLocaleString("mn-MN")} кредит`}</b>
                 </button>
               </div>
 
@@ -759,7 +776,7 @@ export function StudioClient() {
               <small>CHECKLIST</small>
               <ul className="checkList">
                 <li className={hasInput ? "done" : ""}><i /> Тайлбар эсвэл жишиг</li>
-                <li className={user && cost>0 && !pricingPending && user.credits >= cost ? "done" : ""}><i /> {museSource&&priceRequest?.key!==quoteKey?"Үнэ шалгана уу":pricingPending?"Үнийг шалгаж байна":cost.toLocaleString("mn-MN")} кредит</li>
+                <li className={user && cost>0 && !pricingPending && user.credits >= cost ? "done" : ""}><i /> {explicitQuote&&priceRequest?.key!==quoteKey?"Үнэ шалгана уу":pricingPending?"Үнийг шалгаж байна":cost.toLocaleString("mn-MN")} кредит</li>
                 <li className={providerHealth === "ready" ? "done" : ""}><i /> Үүсгэх үйлчилгээ</li>
               </ul>
             </div>

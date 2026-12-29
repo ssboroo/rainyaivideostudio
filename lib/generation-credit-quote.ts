@@ -1,5 +1,6 @@
 import {liveProviderCostUsd} from "./higgsfield-live-feed.ts";
-import {needsMuseEstimate,museReference,seedClip,type RavsModel} from "./models.ts";
+import {ownsImageUpload} from "./image-upload-proof";
+import {magiModel,needsMuseEstimate,museReference,seedClip,type RavsModel} from "./models.ts";
 import {estimateCredits} from "./model-credit-estimate.ts";
 import {readClipProof} from "./clip-proof.ts";
 import {creditsForUsd,PricingUnavailableError} from "./api-pricing.ts";
@@ -58,11 +59,25 @@ export async function quoteMuse(userId:string|null,model:RavsModel,input:Record<
   seconds+=duration;
  }
  if(seconds>30)throw new PricingUnavailableError("Жишиг клипүүдийн нийт хугацаа 30 секундээс хэтэрсэн байна.");
- const live=liveProviderCostUsd(model.modelId,{...input,__verifiedClipSeconds:seconds});
+ return {credits:await accountCredits(model.modelId,input,estimate,seconds),verifiedSourceSeconds:seconds};
+}
+
+export async function quoteMagi(userId:string|null,model:RavsModel,input:Record<string,unknown>,proofs:unknown,
+ estimate:(id:string,input:Record<string,unknown>)=>Promise<Record<string,unknown>>):Promise<{credits:number;verifiedSourceSeconds?:number}>{
+ if(!userId||!model.apiVerified||!magiModel(model.modelId))throw new PricingUnavailableError("Нэвтэрч загвараа шалгана уу.");
+ const images=model.modelId.endsWith("/reference-to-video")?input.image_urls:[input.image_url,input.end_image_url].filter(Boolean);
+ if(!model.modelId.endsWith("/text-to-video")&&(!Array.isArray(images)||!images.length||images.length>10||
+   !Array.isArray(proofs)||proofs.length!==images.length||images.some((url,i)=>!ownsImageUpload(userId,url,proofs[i]))))
+  throw new PricingUnavailableError("Өөрийн жишиг зургийг дахин байршуулна уу.");
+ return {credits:await accountCredits(model.modelId,input,estimate)};
+}
+async function accountCredits(id:string,input:Record<string,unknown>,
+ estimate:(id:string,input:Record<string,unknown>)=>Promise<Record<string,unknown>>,seconds?:number){
+ const live=liveProviderCostUsd(id,seconds===undefined?input:{...input,__verifiedClipSeconds:seconds});
  try {
   if(process.env.RAVS_PRICING_HOLD==="true")throw new Error();
-  const {usd}=await estimate(model.modelId,input);
+  const {usd}=await estimate(id,input);
   if(typeof usd!=="string"||!/^\d+(?:\.\d+)?$/.test(usd)||!(Number(usd)>0))throw new Error();
-  return {credits:creditsForUsd(Math.max(Number(usd),live??0)),verifiedSourceSeconds:seconds};
- }catch{throw new PricingUnavailableError("Muse-ийн үнийг баталгаажуулж чадсангүй. Кредит суутгаагүй.");}
+  return creditsForUsd(Math.max(Number(usd),live??0));
+ }catch{throw new PricingUnavailableError("Үнийг баталгаажуулж чадсангүй. Кредит суутгаагүй.");}
 }
