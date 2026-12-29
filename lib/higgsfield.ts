@@ -19,6 +19,11 @@ async function hfFetch(path: string, init?: RequestInit) {
  }
  return payload;
 }
+export async function estimateMagi(modelId:string,input:HfJson){
+ if(!["sand/magi-2/text-to-video","sand/magi-2/image-to-video","sand/magi-2/reference-to-video"].includes(modelId))
+  throw new Error("Загвар буруу байна.");
+ return hfFetch("/estimate/"+modelId,{method:"POST",body:JSON.stringify(input)});
+}
 export async function estimateMuse(modelId:string,input:HfJson) {
  if(modelId!=="meta/muse-video-2.0/edit"&&modelId!=="meta/muse-video-2.0/extend"&&modelId!=="meta/muse-video-2.0/reference-to-video")throw new Error("Загвар буруу байна.");
  return hfFetch("/estimate/"+modelId,{method:"POST",body:JSON.stringify(input)});

@@ -108,3 +108,26 @@ test('Muse preserves five video references and twenty images without exposing pr
   assert.throws(()=>buildProviderInput(m,{...raw,...bad}));
  for(const mode of ['edit','extend'])assert.throws(()=>buildProviderInput(model('meta/muse-video-2.0/'+mode),raw));
 });
+
+test('MAGI-2 requires the first frame or a bounded image guide set',()=>{
+ const frame=model('sand/magi-2/image-to-video'),refs=model('sand/magi-2/reference-to-video');
+ const raw={imageUrl,referenceUrls:[last],generateAudio:false,modelOptions:{seed:0}};
+ const pair=buildProviderInput(frame,raw);
+ assert.equal(pair.end_image_url,last);assert.equal(pair.seed,0);
+ assert.equal(pair.generate_audio,false);assert.equal(pair.duration,5);assert.equal(pair.prompt,undefined);
+ assert.equal(modelFamilyName(frame),'MAGI-2');assert.equal(modelFamilyName(refs),'MAGI-2');
+ assert.throws(()=>buildProviderInput(frame,{referenceUrls:[last]}));
+ assert.throws(()=>buildProviderInput(frame,{imageUrl,referenceUrls:[last,last]}));
+ assert.equal(buildProviderInput(refs,{referenceUrls:Array(10).fill(last)}).image_urls.length,10);
+ assert.throws(()=>buildProviderInput(refs,{referenceUrls:Array(11).fill(last)}));
+ for(const m of [frame,refs]){
+  assert.throws(()=>quoteApiCredits(m.modelId,buildProviderInput(m,raw)));
+  assert.throws(()=>buildProviderInput(m,{}));
+  for(const bad of [{duration:31},{duration:3},{modelOptions:{seed:4294967296}},{resolution:'720p'},
+    {videoUrl:last},{audioUrl:last},{imageUrl:'http://example.org/a.png'},{modelOptions:{end_image_url:last}}])
+   assert.throws(()=>buildProviderInput(m,{...raw,...bad}));
+ }
+ const text=model('sand/magi-2/text-to-video');
+ assert.equal(buildProviderInput(text,{prompt:'a'.repeat(15000),modelOptions:{seed:4294967295}}).seed,4294967295);
+ assert.throws(()=>buildProviderInput(text,{prompt:'a'.repeat(15001)}));
+});

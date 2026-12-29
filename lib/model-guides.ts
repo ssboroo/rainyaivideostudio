@@ -91,6 +91,8 @@ export function modelGuide(m:RavsModel){
  }
  if(id==="meta/muse-video-2.0/extend")tips.unshift("Эх клипийн харьцаа хадгалагдана. Зөвхөн үргэлжлэл нь гарна.");
  if(id==="meta/muse-video-2.0/edit")tips.unshift("Юуг хэвээр үлдээхээ бичээрэй. 20 хүртэл жишиг зураг нэмж болно.");
+ if(id==="sand/magi-2/image-to-video")tips.unshift("Эхний кадрыг оруулна. Хүсвэл төгсгөлийн кадр нэмж хөдөлгөөнөө тайлбарлана.");
+ if(id==="sand/magi-2/reference-to-video")tips.unshift("1–10 жишиг зураг сонгоно. Зураг бүр 30 МБ-аас бага байна.");
  if(id==="meta/muse-image-2.0/edit")tips.unshift("1–10 зураг оруулж, өөрчлөх болон хэвээр үлдээх хэсгүүдээ тодорхой бичээрэй.");
  if(id==="kling-video/v4.5-preview/image-to-video")tips.unshift("Эхний кадрыг заавал, төгсгөлийн кадрыг хүсвэл нэмж оруулна. Ноорог болон 1080p хувилбарыг тусад нь тооцно.");
  if(id==="meta/muse-video-2.0/reference-to-video")tips.unshift("20 хүртэл зураг, 5 хүртэл клип хослуулна. Клип тус бүр 4 секундээс багагүй, нийлээд 30 секундээс ихгүй байна. Тайлбартаа @Image1, @Video1 гэж заана.");

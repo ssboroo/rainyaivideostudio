@@ -1,8 +1,8 @@
 import {ensureLiveHiggsfieldTariffs,liveCatalogStatus} from "@/lib/higgsfield-live-feed";
 import {NextResponse} from "next/server";
-import {estimateMuse} from "@/lib/higgsfield";
-import {needsMuseEstimate,getModel,buildProviderInput} from "@/lib/models";
-import {quoteMuse,quoteValidatedGeneration} from "@/lib/generation-credit-quote";
+import {estimateMagi,estimateMuse} from "@/lib/higgsfield";
+import {magiEstimate,needsMuseEstimate,getModel,buildProviderInput} from "@/lib/models";
+import {quoteMagi,quoteMuse,quoteValidatedGeneration} from "@/lib/generation-credit-quote";
 import {requireUser} from "@/lib/http";
 import {boundedBody} from "@/lib/mcp-oauth";
 export const dynamic="force-dynamic";
@@ -23,7 +23,9 @@ export async function POST(request:Request){
   const input=buildProviderInput(model,raw);
   const user=await requireUser();
   await ensureLiveHiggsfieldTariffs();
-  const quote=needsMuseEstimate(model.modelId,input)?await quoteMuse(user?.id||null,model,input,raw.clipToken,estimateMuse):quoteValidatedGeneration(user?.id||null,model,input,raw.clipToken);
+  const quote=magiEstimate(model.modelId,raw.accountQuote)
+   ?await quoteMagi(user?.id||null,model,input,raw.imageProofs,estimateMagi)
+   :needsMuseEstimate(model.modelId,input)?await quoteMuse(user?.id||null,model,input,raw.clipToken,estimateMuse):quoteValidatedGeneration(user?.id||null,model,input,raw.clipToken);
   return NextResponse.json({
    modelSlug:model.slug,credits:quote.credits,pricingStatus:"confirmed",catalogRevision:liveCatalogStatus().revision,
    resolution:input.resolution||null,durationSeconds:input.duration??quote.verifiedSourceSeconds??null,
