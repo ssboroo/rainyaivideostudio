@@ -4,11 +4,11 @@ import {CheckCircle2,Clapperboard,Film,LoaderCircle,Play,Scissors,ShieldCheck,Up
 import {validClipSourceType} from "@/lib/clip-media";
 import "./youtube-genjutsu.css";
 
-type Props={muse?:boolean;seedance?:boolean;onPrepared:(videoUrl:string,seconds:number,proof:string)=>void;onSourceChange:()=>void;onProcessing:(active:boolean)=>void;minSeconds?:number};
+type Props={muse?:boolean;seedance?:boolean;onPrepared:(videoUrl:string,seconds:number,proof:string)=>void;onSourceChange:()=>void;onProcessing:(active:boolean)=>void;maxSeconds?:number;minSeconds?:number};
 /** Locally owned media only. YouTube has no supported direct MP4 download API for this workflow. */
-export function YouTubeGenjutsuSource({onPrepared,onSourceChange,onProcessing,muse=false,seedance=false,minSeconds=1}:Props){
+export function YouTubeGenjutsuSource({onPrepared,onSourceChange,onProcessing,muse=false,seedance=false,maxSeconds=30,minSeconds=1}:Props){
  const [from,setFrom]=useState(0);
- const [to,setTo]=useState(8);
+ const [to,setTo]=useState(Math.min(8,maxSeconds));
  const [file,setFile]=useState<File|null>(null);
  const [rights,setRights]=useState(false);
  const [busy,setBusy]=useState(false);
@@ -18,7 +18,7 @@ export function YouTubeGenjutsuSource({onPrepared,onSourceChange,onProcessing,mu
  const processing=useRef<AbortController|null>(null);
  useEffect(()=>()=>{processing.current?.abort();onProcessing(false);},[onProcessing]);
  const seconds=to-from;
- const validTimes=Number.isFinite(from)&&Number.isFinite(to)&&from>=0&&to<=3600&&seconds>=minSeconds&&seconds<=30;
+ const validTimes=Number.isFinite(from)&&Number.isFinite(to)&&from>=0&&to<=3600&&seconds>=minSeconds&&seconds<=maxSeconds;
  useEffect(()=>{onProcessing(busy);},[busy,onProcessing]);
  useEffect(()=>{
   if(!file){setLocalPreview("");return;}
@@ -35,7 +35,7 @@ export function YouTubeGenjutsuSource({onPrepared,onSourceChange,onProcessing,mu
    setFile(null);setMessage("Видео 80 MB-аас бага байх шаардлагатай.");return;
   }
   setFile(candidate);
-  setFrom(0);setTo(8);
+  setFrom(0);setTo(Math.min(8,maxSeconds));
  }
  function previewLocal(){
   if(!videoRef.current||!validTimes)return;
@@ -80,7 +80,7 @@ export function YouTubeGenjutsuSource({onPrepared,onSourceChange,onProcessing,mu
     <label><span>Дуусах (сек)</span><input type="number" inputMode="decimal" min="0" step=".1" value={to} onChange={e=>{setTo(Number(e.target.value));resetPrepared();}}/></label>
     <div className="ytGenjutsuDuration"><small>Клип</small><b>{Number.isFinite(seconds)?seconds.toFixed(1):"–"} сек</b></div>
    </div>
-   {!validTimes&&<p className="ytGenjutsuHint" role="alert">{minSeconds}–30 секундийн хэсэг сонгоно уу.</p>}
+   {!validTimes&&<p className="ytGenjutsuHint" role="alert">{minSeconds}–{maxSeconds} секундийн хэсэг сонгоно уу.</p>}
    {localPreview&&<div className="ytGenjutsuLocal"><video ref={videoRef} src={localPreview} controls playsInline preload="metadata" onTimeUpdate={e=>{const video=e.currentTarget;if(video.currentTime>=to&&!video.paused)video.pause();}}/><button className="ghost" type="button" disabled={!validTimes} onClick={previewLocal}><Play size={14}/> Сонгосон хэсгийг үзэх</button></div>}
    <label className="ytGenjutsuConsent"><input type="checkbox" checked={rights} onChange={e=>{setRights(e.target.checked);resetPrepared();}}/><span>Энэ видеог боловсруулах, өөрчлөх эрх надад бий.</span></label>
    <div className="ytClipOutputActions">

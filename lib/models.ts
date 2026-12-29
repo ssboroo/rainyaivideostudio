@@ -301,7 +301,7 @@ export function buildProviderInput(model:RavsModel,raw:Record<string,unknown>){
    throw new Error("20 хүртэл жишиг зураг оруулна уу.");
   if(!Array.isArray(others)||(framePair(model.modelId)&&others.length>1))
    throw new Error("Жишиг зургийн тоог шалгана уу.");
-  if((raw.videoUrl&&!sourceClip(model.modelId)&&!museReference(model.modelId))||raw.audioUrl||extra.video_urls||extra.audio_urls||raw.videoUrls||raw.audioUrls)
+  if((raw.videoUrl&&!sourceClip(model.modelId)&&!museReference(model.modelId))||raw.audioUrl||extra.video_urls||extra.audio_urls||(raw.videoUrls&&!museReference(model.modelId))||raw.audioUrls)
    throw new Error(sourceClip(model.modelId)||museReference(model.modelId)?"Нэмэлт видео, дуу энэ горимд дэмжигдэхгүй.":"Энэ горим зөвхөн зураг авна.");
   for(const value of [...(raw.imageUrl?[raw.imageUrl]:[]),...others]){
    const parsed=url(value);
@@ -310,17 +310,31 @@ export function buildProviderInput(model:RavsModel,raw:Record<string,unknown>){
   }
  }
  const image=url(raw.imageUrl),video=url(raw.videoUrl),refs=urls(raw.referenceUrls,model.maxReferences||8);
+ let videoList=video?[video]:[];
  if(museReference(model.modelId)){
+  if(raw.videoUrls!==undefined){
+   const list=raw.videoUrls,proofs=raw.clipToken;
+   if(raw.videoUrl||!Array.isArray(list)||list.length<1||list.length>5||
+      !Array.isArray(proofs)||proofs.length!==list.length||proofs.some(t=>typeof t!=="string"||!t))
+    throw new Error("1–5 жишиг клипийг тус бүрд нь баталгаажуулна уу.");
+   videoList=list.map(value=>{
+    const parsed=url(value);
+    if(!parsed||!parsed.startsWith("https://")||new URL(parsed).username||new URL(parsed).password)
+     throw new Error("Жишиг видеоны холбоос буруу байна.");
+    return parsed;
+   });
+   if(new Set(videoList).size!==videoList.length)throw new Error("Жишиг клип давхардсан байна.");
+  }
   if(raw.videoUrl&&(!video||!video.startsWith("https://")||typeof raw.clipToken!=="string"||!raw.clipToken))
    throw new Error("Жишиг видеог өөрийн файлаас бэлтгэнэ үү.");
-  if(!image&&!refs.length&&!video)throw new Error("Жишиг зураг эсвэл видео оруулна уу.");
+  if(!image&&!refs.length&&!videoList.length)throw new Error("Жишиг зураг эсвэл видео оруулна уу.");
   if(raw.video_urls||raw.audio_urls||extra.video_url||extra.audio_url)
    throw new Error("Жишиг видеог клип бэлтгэх хэсгээр оруулна уу.");
  }
  const candidates:Record<string,unknown>={
   prompt:typeof raw.prompt==="string"?(["qwen-image-3","qwen-image-3-edit"].includes(model.slug)?prepareQwenMongolianPrompt(raw.prompt,model.slug==="qwen-image-3-edit"?"edit":"create"):raw.prompt.trim()):undefined,
   duration:raw.duration===undefined?undefined:Number(raw.duration),resolution:raw.resolution,aspect_ratio:raw.aspectRatio,
-  image_url:image,video_url:video,image_urls:[image,...refs].filter(Boolean),video_urls:video?[video]:[],reference_urls:[image,video,...refs].filter(Boolean),
+  image_url:image,video_url:video,image_urls:[image,...refs].filter(Boolean),video_urls:videoList,reference_urls:[image,video,...refs].filter(Boolean),
   first_frame_url:image,start_image_url:image,
   ...(framePair(model.modelId)?{end_image_url:refs[0]}:{}),
   generate_audio:raw.generateAudio,sound:raw.generateAudio===undefined?undefined:raw.generateAudio?"on":"off",keep_original_sound:raw.generateAudio===undefined?undefined:raw.generateAudio?"yes":"no",
@@ -334,7 +348,7 @@ export function buildProviderInput(model:RavsModel,raw:Record<string,unknown>){
   if(value===undefined||value===""&&!field.required)value=field.default;
   value=validateParameter(field,value);if(value!==undefined)input[field.name]=value;
  }
- if(museReference(model.modelId)&&!video)delete input.video_urls;
+ if(museReference(model.modelId)&&!videoList.length)delete input.video_urls;
  if((sourceClip(model.modelId)||museReference(model.modelId))&&Array.isArray(input.image_urls)&&!input.image_urls.length)delete input.image_urls;
  if(model.modelId.startsWith("marketing-studio/image")&&input.enhance_prompt&&(!input.preset_id||!(input.image_urls as unknown[])?.length))throw new Error("Зарын хэв маяг болон бүтээгдэхүүний зураг сонгоно уу.");
  if(model.slug==="qwen-image-3"||model.slug==="qwen-image-3-edit")if(input.enable_thinking===true&&input.prompt_extend===false)throw new Error("Сэтгэх горимд тайлбар сайжруулалтыг идэвхжүүлнэ үү.");

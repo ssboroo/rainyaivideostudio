@@ -223,3 +223,32 @@ test('Muse requires ownership, fresh decimal USD and explicit spending cap',asyn
   }
  }finally{if(old===undefined)delete process.env.SESSION_SECRET;else process.env.SESSION_SECRET=old;}
 });
+
+test('Muse checks each ordered video proof and their total before estimating or reserving',async()=>{
+ const {issueClipProof}=await tsImport('../lib/clip-proof.ts',{parentURL:import.meta.url});
+ const old=process.env.SESSION_SECRET;process.env.SESSION_SECRET='testing-secret-0123456789-hmac-security-key';
+ try{
+  const {service,deps,calls,rows}=fixture();
+  const videoUrls=Array.from({length:5},(_,i)=>'https://cdn.example.org/'+i+'.mp4');
+  const clipToken=videoUrls.map(url=>issueClipProof('user-a',url,6));
+  const raw={modelSlug:'meta-muse-video-2-0-reference-to-video',prompt:'@Video1 to @Video5',videoUrls,clipToken,duration:10};
+  const options={idempotencyKey:'multi-clip-001',maxCredits:9000};
+  let estimates=0,quoted;
+  deps.estimateMuse=async(id,input)=>{estimates++;quoted=input;return {usd:'0.40'};};
+  for(const invalid of [clipToken.toReversed(),clipToken.with(3,issueClipProof('user-b',videoUrls[3],6)),
+   clipToken.with(4,issueClipProof('user-a',videoUrls[4],6.01)),
+   clipToken.with(2,issueClipProof('user-a',videoUrls[2],3.99))]){
+   await assert.rejects(service.create('user-a',{...raw,clipToken:invalid},options));
+  }
+  assert.equal(estimates,0);assert.equal(calls.reserves,0);
+  await assert.rejects(service.create('user-a',raw,{...options,maxCredits:1}),{status:409});
+  assert.equal(calls.reserves,0);
+  await service.create('user-a',raw,options);
+  assert.equal(estimates,2);assert.equal(calls.submits,1);
+  assert.deepEqual(quoted.video_urls,videoUrls);
+  assert.deepEqual(quoted,rows[0].input);assert.equal(quoted.clipToken,undefined);
+  assert.equal(quoted.duration,10);
+  assert.equal((await service.create('user-a',raw,options)).reused,true);
+  assert.equal(calls.reserves,1);
+ }finally{if(old===undefined)delete process.env.SESSION_SECRET;else process.env.SESSION_SECRET=old;}
+});

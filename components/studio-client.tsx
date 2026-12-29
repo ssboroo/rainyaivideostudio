@@ -131,18 +131,26 @@ export function StudioClient() {
 
   const model = getModel(selected) || models[0];
   const [useReferenceVideo,setReferenceVideo]=useState(false);
+  const [clips,setClips]=useState<{url:string;seconds:number;proof:string}[]>([]);
+  const [clipRevision,setClipRevision]=useState(0);
+  const totalSeconds=clips.reduce((sum,c)=>sum+c.seconds,0);
   const referenceMode=museReference(model.modelId);
   const museSource=museClip(model.modelId)||(referenceMode&&useReferenceVideo);
+  const multi=referenceMode&&useReferenceVideo;
+  const clipFields=multi?{videoUrl:"",videoUrls:clips.map(c=>c.url),clipToken:clips.map(c=>c.proof)}:{videoUrl,clipToken};
+  function updateClips(next:typeof clips){
+    setClips(next);requestPrice(null);setConfirmedQuote(null);
+  }
   const seedSource=seedClip(model.modelId);
   const lastFrame=model.supportsMultipleReferences&&model.parameters?.some(f=>f.name==="end_image_url")&&(model.modelId.startsWith("bytedance/seedance-2.6/")||model.modelId.startsWith("kling-video/v4.5-preview/"));
   const refLimit=lastFrame?1:(model.maxReferences||16)-(imageUrl?1:0);
   const clipGenjutsu = ["genjutsu-motion","genjutsu-object","genjutsu-restyle"].includes(model.slug)||seedSource||museSource;
-  const clipPending = clipGenjutsu && (!videoUrl || clipSeconds===null || !clipToken);
+  const clipPending = clipGenjutsu && (multi?!clips.length:(!videoUrl || clipSeconds===null || !clipToken));
   const apiNotReady = !model.apiVerified;
   // The price shown to the customer must be computed by the SAME backend code
   // that reserves credits, using the SAME complete model input.
   const quoteInput={modelSlug:selected,prompt,duration,resolution,aspectRatio:aspect,
-    generateAudio:audio,imageUrl,videoUrl,referenceUrls:refs,presetId,modelOptions,clipToken};
+    generateAudio:audio,imageUrl,...clipFields,referenceUrls:refs,presetId,modelOptions};
   const quoteKey=JSON.stringify(quoteInput);
   const [confirmedQuote,setConfirmedQuote]=useState<{key:string;credits:number;error:string}|null>(null);
   const [priceRequest,requestPrice]=useState<{key:string}|null>(null);
@@ -218,7 +226,7 @@ export function StudioClient() {
   }, [selected, params.get("duration"), params.get("aspect"), params.get("resolution"),linkedTemplate]);
   useEffect(()=>{
     setImageUrl("");
-    setReferenceVideo(false);
+    setReferenceVideo(false);setClips([]);
     requestPrice(null);
     setVideoUrl("");
     setClipToken("");
@@ -326,7 +334,7 @@ export function StudioClient() {
 
   const hasInput = Boolean(model.slug==="ai-influencer" || prompt.trim() || imageUrl || videoUrl || refs.length || Object.values(modelOptions).some(value=>value!==undefined&&value!==null&&value!==""));
   let inputError="";
-  try {buildProviderInput(model,{prompt,imageUrl,videoUrl,clipToken,referenceUrls:refs,presetId,duration,resolution,aspectRatio:aspect,generateAudio:audio,modelOptions});}catch(e){inputError=e instanceof Error?e.message:"Оролтоо шалгана уу.";}
+  try {buildProviderInput(model,quoteInput);}catch(e){inputError=e instanceof Error?e.message:"Оролтоо шалгана уу.";}
   const canSubmit = !busy && !uploading && !clipPending && !!model.apiVerified && hasInput && !inputError && !pricingPending && !pricingError && cost>0 && !!user && user.credits>=cost && providerHealth==="ready";
 
   async function submit() {
@@ -335,7 +343,7 @@ export function StudioClient() {
     setBusy(true);
     setMessage("");
     try {
-      const input = { modelSlug: selected, prompt, duration, resolution, aspectRatio: aspect, generateAudio: audio, imageUrl, videoUrl, clipToken, referenceUrls: refs, presetId, modelOptions };
+      const input = { modelSlug: selected, prompt, duration, resolution, aspectRatio: aspect, generateAudio: audio, imageUrl, ...clipFields, referenceUrls: refs, presetId, modelOptions };
       let storage: Storage | undefined;
       try { storage = window.sessionStorage; } catch { /* In-memory retry ID remains available. */ }
       attempt.current = await generationAttempt(user.id, JSON.stringify(input), attempt.current, storage);
@@ -565,10 +573,22 @@ export function StudioClient() {
               {referenceMode&&<div className="serviceState">
                 <label><input type="checkbox" checked={useReferenceVideo} disabled={uploading||busy}
                   onChange={event=>{
-                    setReferenceVideo(event.target.checked);setVideoUrl("");setClipSeconds(null);setClipToken("");
+                    setReferenceVideo(event.target.checked);setClips([]);setVideoUrl("");setClipSeconds(null);setClipToken("");
                     requestPrice(null);setConfirmedQuote(null);
                   }}/> Жишиг видео нэмэх</label>
-                <p>Нэг клипийг дангаар нь эсвэл 20 хүртэл зурагтай хослуулна. Тайлбартаа @Video1, @Image1 гэж заагаарай.</p>
+                <p>5 хүртэл клипийг 20 хүртэл зурагтай хослуулна. Тайлбартаа @Video1, @Image1 гэж заагаарай.</p>
+                {multi&&<>
+                  <p role="status">{clips.length}/5 клип · {Number(totalSeconds.toFixed(3))}/30 сек · Клип бүр 4 секундээс багагүй байна.</p>
+                  {clips.map((clip,i)=><div key={clip.url} style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
+                    <video src={clip.url} controls playsInline preload="metadata" width={112} aria-label={`Жишиг видео ${i+1}`}/>
+                    <span>@Video{i+1} · {clip.seconds} сек</span>
+                    {i>0&&<button type="button" className="ghost" disabled={busy||uploading} onClick={()=>{
+                      const next=[...clips];[next[i-1],next[i]]=[next[i],next[i-1]];updateClips(next);
+                    }}>Урагшлуулах</button>}
+                    <button type="button" className="ghost" disabled={busy||uploading} onClick={()=>updateClips(clips.filter((_,j)=>i!==j))}>Хасах</button>
+                  </div>)}
+                  {(clips.length===5||totalSeconds>26)&&<p>Нэмэхийн тулд нэг клип хасна уу.</p>}
+                </>}
               </div>}
               {museSource&&<div className="serviceState">
                 <p>{referenceMode?"Жишиг видеоны хөдөлгөөнөөс юуг ашиглахаа бичээрэй.":model.modelId.endsWith("/extend")?"Харьцаа эх видеотой адил байна. Зөвхөн шинэ хэсэг гарна.":"Эх видеоны өөрчлөх хэсгийг тайлбарлана уу."} 4–30 секундийн клип, 20 хүртэл жишиг зураг ашиглана.</p>
@@ -577,10 +597,17 @@ export function StudioClient() {
                   onClick={()=>{setConfirmedQuote(null);requestPrice({key:quoteKey});}}>Muse · Үнэ шалгах</button>
               </div>}
               {seedSource&&<p className="serviceState">{model.modelId.endsWith("/video-edit")?"Эх клипийн секундийг дээш тоймлож үнэ тооцно.":"Зөвхөн нэмж сунгасан секундээр үнэ тооцно."} 4–30 секундийн эх клип бэлтгэнэ үү.</p>}
-              {clipGenjutsu && model.apiVerified &&(
-                <YouTubeGenjutsuSource key={selected} seedance={seedSource} muse={museSource}
-                  minSeconds={model.slug==="genjutsu-motion"?1:4}
-                  onPrepared={(url,seconds,proof)=>{setVideoUrl(url);setClipSeconds(seconds);setClipToken(proof);setMessage("Эх видео бэлэн.");}}
+              {clipGenjutsu && model.apiVerified && (!multi||(clips.length<5&&totalSeconds<=26)) &&(
+                <YouTubeGenjutsuSource key={selected+":"+clipRevision} seedance={seedSource} muse={museSource}
+                  minSeconds={model.slug==="genjutsu-motion"?1:4} maxSeconds={multi?Math.floor((30-totalSeconds)*1000)/1000:30}
+                  onPrepared={(url,seconds,proof)=>{
+                    if(multi){
+                      if(clips.length>=5||seconds<4||totalSeconds+seconds>30||clips.some(c=>c.url===url)){
+                        setMessage("Клип давхардсан эсвэл нийт хугацаа 30 секундээс хэтэрлээ. Богино хэсэг сонгоно уу.");return;
+                      }
+                      updateClips([...clips,{url,seconds,proof}]);setClipRevision(v=>v+1);setMessage("");return;
+                    }
+                    setVideoUrl(url);setClipSeconds(seconds);setClipToken(proof);setMessage("Эх видео бэлэн.");}}
                   onSourceChange={()=>{setVideoUrl("");setClipToken("");setClipSeconds(null);}}
                   onProcessing={setUploading}
                 />

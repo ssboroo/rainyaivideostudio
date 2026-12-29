@@ -90,3 +90,21 @@ test('Muse video reference supports video alone or alongside 20 ordered images, 
   {audioUrl:last},{modelOptions:{video_urls:[last]}},{clipToken:''}])
   assert.throws(()=>buildProviderInput(m,{...raw,referenceUrls,...bad}));
 });
+
+test('Muse preserves five video references and twenty images without exposing proofs',()=>{
+ const m=model('meta/muse-video-2.0/reference-to-video');
+ const videoUrls=Array.from({length:5},(_,i)=>'https://example.org/'+i+'.mp4');
+ const referenceUrls=Array.from({length:20},(_,i)=>'https://example.org/'+i+'.jpg');
+ const raw={prompt,referenceUrls,videoUrls,clipToken:videoUrls.map((_,i)=>'proof-'+i)};
+ const input=buildProviderInput(m,raw);
+ assert.deepEqual(input.video_urls,videoUrls);
+ assert.deepEqual(input.image_urls,referenceUrls);
+ assert.equal(input.clipToken,undefined);
+ assert.throws(()=>quoteApiCredits(m.modelId,input));
+ for(const bad of [{videoUrls:[]},{clipToken:'one'},{clipToken:raw.clipToken.slice(1)},
+  {videoUrl:videoUrls[0]},{videoUrls:[...videoUrls,'https://example.org/6.mp4'],clipToken:[...raw.clipToken,'proof']},
+  {videoUrls:videoUrls.with(0,videoUrls[1])},{videoUrls:videoUrls.with(0,'http://example.org/a.mp4')},
+  {videoUrls:videoUrls.with(0,'https://u:p@example.org/a.mp4')},{modelOptions:{video_urls:videoUrls}}])
+  assert.throws(()=>buildProviderInput(m,{...raw,...bad}));
+ for(const mode of ['edit','extend'])assert.throws(()=>buildProviderInput(model('meta/muse-video-2.0/'+mode),raw));
+});

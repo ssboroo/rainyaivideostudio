@@ -43,12 +43,21 @@ export function quoteFinalSeconds(seconds:number){
 export async function quoteMuse(userId:string|null,model:RavsModel,input:Record<string,unknown>,token:unknown,
  estimate:(id:string,input:Record<string,unknown>)=>Promise<Record<string,unknown>>){
  if(!userId||!model.apiVerified||!needsMuseEstimate(model.modelId,input))throw new PricingUnavailableError("Нэвтэрч загвараа шалгана уу.");
- const videos=input.video_urls;
  const reference=museReference(model.modelId);
- if(reference&&(!Array.isArray(videos)||videos.length!==1||input.video_url!==undefined||input.audio_urls!==undefined))
-  throw new PricingUnavailableError("Нэг баталгаажсан жишиг видео сонгоно уу.");
- const seconds=readClipProof(token,userId,reference&&Array.isArray(videos)?videos[0]:input.video_url);
- if(seconds===null||seconds<4||seconds>30)throw new PricingUnavailableError("Өөрийн 4–30 секундийн эх клипийг дахин бэлтгэнэ үү.");
+ const videos=reference?input.video_urls:[input.video_url];
+ const proofs=reference&&Array.isArray(token)?token:[token];
+ if(!Array.isArray(videos)||!videos.length||videos.length>5||videos.length!==proofs.length||
+    new Set(videos).size!==videos.length||input.audio_urls!==undefined||
+    (reference?input.video_url!==undefined:input.video_urls!==undefined))
+  throw new PricingUnavailableError("Жишиг клип бүрийг тусад нь баталгаажуулна уу.");
+ let seconds=0;
+ for(const [i,video] of videos.entries()){
+  const duration=readClipProof(proofs[i],userId,video);
+  if(duration===null||duration<4||duration>30)
+   throw new PricingUnavailableError("Өөрийн 4–30 секундийн клипийг дахин бэлтгэнэ үү.");
+  seconds+=duration;
+ }
+ if(seconds>30)throw new PricingUnavailableError("Жишиг клипүүдийн нийт хугацаа 30 секундээс хэтэрсэн байна.");
  const live=liveProviderCostUsd(model.modelId,{...input,__verifiedClipSeconds:seconds});
  try {
   if(process.env.RAVS_PRICING_HOLD==="true")throw new Error();
