@@ -35,6 +35,7 @@ import { ModelFamilies } from "@/components/model-families";
 import { modelFamilyName, modelVariantLabel } from "@/lib/model-families";
 import { ModelExamples } from "@/components/model-examples";
 import {KlingFinalize} from "./kling-finalize";
+import {quoteDeadline} from "@/lib/quote-window";
 import {wanClip,magiModel,museReference,museClip,seedClip} from "@/lib/models";
 import { YouTubeGenjutsuSource } from "@/components/youtube-genjutsu-source";
 import { EconomyModelChoices } from "@/components/economy-model-choices";
@@ -159,9 +160,34 @@ export function StudioClient() {
   const quoteInput={modelSlug:selected,prompt,duration:outputDuration,resolution,aspectRatio:aspect,
     generateAudio:audio,imageUrl,...clipFields,...mediaFields,referenceUrls:refs,presetId,modelOptions};
   const quoteKey=JSON.stringify(quoteInput);
-  const [confirmedQuote,setConfirmedQuote]=useState<{key:string;credits:number;error:string}|null>(null);
+  const [confirmedQuote,setConfirmedQuote]=useState<{key:string;credits:number;error:string;deadline?:number}|null>(null);
   const [priceRequest,requestPrice]=useState<{key:string}|null>(null);
+  const [priceRevision,refreshPrices]=useState(0);
   const quoteCurrent=confirmedQuote?.key===quoteKey;
+  function invalidatePrice(){
+    setConfirmedQuote(null);
+    requestPrice(null);
+    refreshPrices(value=>value+1);
+  }
+  useEffect(()=>{
+    if(!quoteCurrent||!confirmedQuote.deadline)return;
+    const deadline=confirmedQuote.deadline;
+    let timer:ReturnType<typeof setTimeout>;
+    function check(){
+      clearTimeout(timer);
+      const remaining=deadline-Date.now();
+      if(remaining>0){timer=setTimeout(check,Math.min(remaining,2147483647));return;}
+      invalidatePrice();
+    }
+    check();
+    document.addEventListener("visibilitychange",check);
+    window.addEventListener("pageshow",check);
+    return ()=>{
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange",check);
+      window.removeEventListener("pageshow",check);
+    };
+  },[quoteCurrent,confirmedQuote]);
   const cost=quoteCurrent?confirmedQuote.credits:0;
   const pricingError=quoteCurrent?confirmedQuote.error:"";
   const pricingPending=!apiNotReady&&!clipPending&&!quoteCurrent;
@@ -170,6 +196,7 @@ export function StudioClient() {
     const controller=new AbortController();
     const handle=setTimeout(async()=>{
       try{
+        const started=Date.now();
         const response=await fetch("/api/pricing/quote",{
           method:"POST",headers:{"content-type":"application/json"},
           credentials:"same-origin",cache:"no-store",body:quoteKey,signal:controller.signal,
@@ -178,14 +205,18 @@ export function StudioClient() {
         if(controller.signal.aborted)return;
         if(!response.ok || !Number.isSafeInteger(result.credits) || result.credits<=0)
           setConfirmedQuote({key:quoteKey,credits:0,error:result.error||"Тохиргооны үнэ баталгаажаагүй. Кредит суутгахгүй."});
-        else setConfirmedQuote({key:quoteKey,credits:result.credits,error:""});
+        else {
+          const deadline=quoteDeadline(started,result.refreshAfterMs);
+          if(deadline!==undefined&&Date.now()>=deadline){invalidatePrice();return;}
+          setConfirmedQuote({key:quoteKey,credits:result.credits,error:"",deadline});
+        }
       }catch{
         if(!controller.signal.aborted)
           setConfirmedQuote({key:quoteKey,credits:0,error:"Серверийн үнийг шалгаж чадсангүй. Кредит суутгахгүй."});
       }
     },350);
     return()=>{clearTimeout(handle);controller.abort();};
-  },[quoteKey,apiNotReady,clipPending,explicitQuote,priceRequest]);
+  },[quoteKey,apiNotReady,clipPending,explicitQuote,priceRequest,priceRevision]);
   const group = params.get("group");
   const linkedTemplate=curatedCreativeDemos.find(item=>item.id===params.get("template"));
   const [chosen,setChosen]=useState<CreativeDemo|undefined>();
@@ -353,6 +384,9 @@ export function StudioClient() {
 
   async function submit() {
     if (!user || !canSubmit || submitLock.current) return;
+    if(confirmedQuote?.deadline&&Date.now()>=confirmedQuote.deadline){
+      invalidatePrice();setMessage("Тариф шинэчлэгдлээ. Шинэ үнийг шалгаад дахин зөвшөөрнө үү.");return;
+    }
     submitLock.current = true;
     setBusy(true);
     setMessage("");
@@ -371,7 +405,8 @@ export function StudioClient() {
         router.push("/login");
         return;
       }
-      if (!response.ok) throw new Error(data.error || "Generation эхлүүлж чадсангүй.");
+      if(response.status===409)invalidatePrice();
+      if (!response.ok) throw new Error(data.error || "Үүсгэлт эхлүүлж чадсангүй.");
       setHistory((current) => [data.generation, ...current.filter(item => item.id !== data.generation.id)]);
       setUser((current) => (current ? { ...current, credits: data.credits } : current));
       setMessage(data.generation.warning || data.generation.message || "Хүсэлт бүртгэгдлээ. Доорх бүтээлийн түүхээс төлөвөө шалгана уу.");
@@ -697,6 +732,7 @@ export function StudioClient() {
                   modelSlug={model.slug} currentCredits={cost} duration={duration}
                   resolution={resolution} aspectRatio={aspect} generateAudio={audio} prompt={prompt}
                 />}
+              {quoteCurrent&&confirmedQuote.deadline&&cost>0&&<p className="serviceState">2027 оны 1-р сарын 1-ний 08:00 цагт (Улаанбаатар) үнийг дахин шалгана. Автоматаар кредит суутгахгүй.</p>}
               {inputError&&hasInput&&<p className="serviceState">{inputError}</p>}
               {providerHealth==="missing"&&<div className="accountNotice"><Sparkles size={20}/><div>Үүсгэх үйлчилгээ бэлтгэгдэж байна. Одоогоор жишээ үзэж, санаа болон тохиргоогоо бэлдээрэй. <Link href="/video-guide">Гарын авлага үзэх →</Link></div></div>}
               {pricingError&&<p className="serviceState" role="alert">{pricingError} {model.group==="Genjutsu" && <Link href="/studio?model=genjutsu-motion">Motion Transfer сонгох →</Link>}</p>}
