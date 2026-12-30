@@ -35,7 +35,7 @@ import { ModelFamilies } from "@/components/model-families";
 import { modelFamilyName, modelVariantLabel } from "@/lib/model-families";
 import { ModelExamples } from "@/components/model-examples";
 import {KlingFinalize} from "./kling-finalize";
-import {magiModel,museReference,museClip,seedClip} from "@/lib/models";
+import {wanClip,magiModel,museReference,museClip,seedClip} from "@/lib/models";
 import { YouTubeGenjutsuSource } from "@/components/youtube-genjutsu-source";
 import { EconomyModelChoices } from "@/components/economy-model-choices";
 import { buildProviderInput, getModel, models, type ModelKind, type RavsModel } from "@/lib/models";
@@ -137,9 +137,12 @@ export function StudioClient() {
   const referenceMode=museReference(model.modelId);
   const museSource=museClip(model.modelId)||(referenceMode&&useReferenceVideo);
   const magi=magiModel(model.modelId);
-  const explicitQuote=museSource||magi;
+  const wan=wanClip(model.modelId);
+  const wanEdit=wan&&model.modelId.endsWith("/video-edit");
+  const outputDuration=wanEdit?-1:duration;
+  const explicitQuote=museSource||magi||wan;
   const [imageProofs,setImageProofs]=useState<Record<string,string>>({});
-  const magiFields=magi?{accountQuote:true,imageProofs:[imageUrl,...refs].filter(Boolean).map(url=>imageProofs[url])}:{};
+  const mediaFields=magi||wan?{accountQuote:true,imageProofs:[imageUrl,...refs].filter(Boolean).map(url=>imageProofs[url])}:{};
   const multi=referenceMode&&useReferenceVideo;
   const clipFields=multi?{videoUrl:"",videoUrls:clips.map(c=>c.url),clipToken:clips.map(c=>c.proof)}:{videoUrl,clipToken};
   function updateClips(next:typeof clips){
@@ -148,13 +151,13 @@ export function StudioClient() {
   const seedSource=seedClip(model.modelId);
   const lastFrame=model.supportsMultipleReferences&&model.parameters?.some(f=>f.name==="end_image_url")&&(magi||model.modelId.startsWith("bytedance/seedance-2.6/")||model.modelId.startsWith("kling-video/v4.5-preview/"));
   const refLimit=lastFrame?1:(model.maxReferences||16)-(imageUrl?1:0);
-  const clipGenjutsu = ["genjutsu-motion","genjutsu-object","genjutsu-restyle"].includes(model.slug)||seedSource||museSource;
+  const clipGenjutsu = ["genjutsu-motion","genjutsu-object","genjutsu-restyle"].includes(model.slug)||seedSource||museSource||wan;
   const clipPending = clipGenjutsu && (multi?!clips.length:(!videoUrl || clipSeconds===null || !clipToken));
   const apiNotReady = !model.apiVerified;
   // The price shown to the customer must be computed by the SAME backend code
   // that reserves credits, using the SAME complete model input.
-  const quoteInput={modelSlug:selected,prompt,duration,resolution,aspectRatio:aspect,
-    generateAudio:audio,imageUrl,...clipFields,...magiFields,referenceUrls:refs,presetId,modelOptions};
+  const quoteInput={modelSlug:selected,prompt,duration:outputDuration,resolution,aspectRatio:aspect,
+    generateAudio:audio,imageUrl,...clipFields,...mediaFields,referenceUrls:refs,presetId,modelOptions};
   const quoteKey=JSON.stringify(quoteInput);
   const [confirmedQuote,setConfirmedQuote]=useState<{key:string;credits:number;error:string}|null>(null);
   const [priceRequest,requestPrice]=useState<{key:string}|null>(null);
@@ -313,7 +316,7 @@ export function StudioClient() {
     const signed = await fetch("/api/uploads/sign", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ contentType: file.type, imageProof:magi }),
+      body: JSON.stringify({ contentType: file.type, imageProof:magi||wanEdit }),
     });
     const signedData = await signed.json();
     if (!signed.ok) throw new Error(signedData.error || "Upload sign алдаа");
@@ -328,7 +331,7 @@ export function StudioClient() {
 
     const publicUrl = signedData.public_url;
     if(typeof publicUrl!=="string"||!publicUrl.startsWith("https://"))throw new Error("Файлын холбоос буруу байна.");
-    if(magi){
+    if(magi||wanEdit){
       const proof=signedData.imageProof;
       if(typeof proof!=="string")throw new Error("Зургийн эзэмшлийг баталгаажуулж чадсангүй.");
       setImageProofs(current=>({...current,[publicUrl]:proof}));
@@ -354,7 +357,7 @@ export function StudioClient() {
     setBusy(true);
     setMessage("");
     try {
-      const input = { modelSlug: selected, prompt, duration, resolution, aspectRatio: aspect, generateAudio: audio, imageUrl, ...clipFields, ...magiFields, referenceUrls: refs, presetId, modelOptions };
+      const input = { modelSlug: selected, prompt, duration:outputDuration, resolution, aspectRatio: aspect, generateAudio: audio, imageUrl, ...clipFields, ...mediaFields, referenceUrls: refs, presetId, modelOptions };
       let storage: Storage | undefined;
       try { storage = window.sessionStorage; } catch { /* In-memory retry ID remains available. */ }
       attempt.current = await generationAttempt(user.id, JSON.stringify(input), attempt.current, storage);
@@ -601,6 +604,13 @@ export function StudioClient() {
                   {(clips.length===5||totalSeconds>26)&&<p>Нэмэхийн тулд нэг клип хасна уу.</p>}
                 </>}
               </div>}
+              {wan&&<div className="serviceState">
+                <p>{wanEdit?"Засварлах хэсгээ тайлбарлана уу. Хүсвэл 50 хүртэл жишиг зураг нэмж болно.":"Шинэ хэсгийг 2–45 секундээр сонгоно уу."}</p>
+                <p>Эх клип болон гаралтын хугацааг тусад нь тооцно. {clipSeconds!==null&&<b>Эх клип {clipSeconds} сек · {wanEdit?"Засвар":"Сунгалт"} {wanEdit?clipSeconds:duration} сек</b>}</p>
+                <p>Үнэ шалгахад тайлбар, файлын холбоосыг Higgsfield-д илгээнэ. Кредит суутгахгүй.</p>
+                <button type="button" className="ytClipToGenjutsu" disabled={clipPending||busy||uploading||!!inputError}
+                  onClick={()=>{setConfirmedQuote(null);requestPrice({key:quoteKey});}}>Happy Wan · Үнэ шалгах</button>
+              </div>}
               {magi&&<div className="serviceState">
                 <p>{lastFrame?"Эхний зураг заавал, сүүлийн кадр сонголтоор.":model.supportsImage?"1–10 жишиг зураг ашиглана.":"Үүсгэх видеогоо тайлбарлана уу."} 1080p · 4–30 секунд.</p>
                 <p>Үнэ шалгахад тайлбар болон сонгосон зургийн холбоосыг Higgsfield-д илгээнэ. Кредит суутгахгүй.</p>
@@ -615,8 +625,8 @@ export function StudioClient() {
               </div>}
               {seedSource&&<p className="serviceState">{model.modelId.endsWith("/video-edit")?"Эх клипийн секундийг дээш тоймлож үнэ тооцно.":"Зөвхөн нэмж сунгасан секундээр үнэ тооцно."} 4–30 секундийн эх клип бэлтгэнэ үү.</p>}
               {clipGenjutsu && model.apiVerified && (!multi||(clips.length<5&&totalSeconds<=26)) &&(
-                <YouTubeGenjutsuSource key={selected+":"+clipRevision} seedance={seedSource} muse={museSource}
-                  minSeconds={model.slug==="genjutsu-motion"?1:4} maxSeconds={multi?Math.floor((30-totalSeconds)*1000)/1000:30}
+                <YouTubeGenjutsuSource key={selected+":"+clipRevision} wan={wan} seedance={seedSource} muse={museSource}
+                  minSeconds={wan||model.slug==="genjutsu-motion"?1:4} maxSeconds={wan?45:multi?Math.floor((30-totalSeconds)*1000)/1000:30}
                   onPrepared={(url,seconds,proof)=>{
                     if(multi){
                       if(clips.length>=5||seconds<4||totalSeconds+seconds>30||clips.some(c=>c.url===url)){
@@ -630,7 +640,7 @@ export function StudioClient() {
                 />
               )}
               {clipGenjutsu && videoUrl && !clipToken && <p className="serviceState" role="status">Энэ эх видео үүсгэлтэд бэлэн болоогүй. Эх MP4-гээ дээрх хэсгээр тайрч хугацааг серверээр баталгаажуулна уу.</p>}
-              {clipGenjutsu && !seedSource && !museSource && model.slug!=="genjutsu-motion" && <p className="serviceState" role="status">Энэ Genjutsu хувилбарт хамгийн багадаа 4 секундын эх видео шаардлагатай. {model.slug==="genjutsu-object"?"1–8 жишиг зураг оруулна уу.":"Одоогийн хэв маягийн preset сонгоно уу."}</p>}
+              {clipGenjutsu && !wan && !seedSource && !museSource && model.slug!=="genjutsu-motion" && <p className="serviceState" role="status">Энэ Genjutsu хувилбарт хамгийн багадаа 4 секундын эх видео шаардлагатай. {model.slug==="genjutsu-object"?"1–8 жишиг зураг оруулна уу.":"Одоогийн хэв маягийн preset сонгоно уу."}</p>}
               {presetError&&<p className="serviceState" role="status">{presetError}</p>}
               {model.modelId.startsWith("kling-video/v4.5-preview/")&&<p className="serviceState">{resolution==="480p"?"480p ноорог үүсгэнэ. 1080p хувилбарын үнэ ороогүй.":"1080p видео шууд үүсгэнэ. Нооргийн төлбөр нэмэгдэхгүй."}</p>}
               <div className="inputPreview">{[imageUrl,...refs].filter(Boolean).map((url,index)=><div key={url+index}><img src={url} alt={`Жишиг зураг ${index+1}`}/><button aria-label="Жишиг зураг хасах" onClick={()=>imageUrl===url?setImageUrl(""):setRefs(current=>current.filter(value=>value!==url))}><X size={12}/></button></div>)}{videoUrl&&<button className="ghost" onClick={()=>{setVideoUrl("");setClipToken("");setClipSeconds(null);}}><Video size={14}/> Жишиг видео хасах</button>}</div>
@@ -647,7 +657,7 @@ export function StudioClient() {
                 <div className="inlineSettings" id="studio-settings">
                   {model.minDuration && model.maxDuration && (
                     <label>
-                      <span>Хугацаа</span>
+                      <span>{wan?"Нэмэх хугацаа":"Хугацаа"}</span>
                       <select value={duration} onChange={(event) => setDuration(Number(event.target.value))}>
                         {(model.durationOptions||Array.from({ length: model.maxDuration - model.minDuration + 1 }, (_, index) => model.minDuration! + index))
                           .map((value) => <option value={value} key={value}>{value} сек</option>)}

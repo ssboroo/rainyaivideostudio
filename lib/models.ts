@@ -208,6 +208,7 @@ const imageLimits:Readonly<Record<string,number>>={
  "meta/muse-video-2.0/reference-to-video":20,
  "alibaba/happy-wan-prime/reference-to-video":50,
 };
+export const wanClip=(id:string)=>/^alibaba\/happy-wan(-prime)?\/video-(edit|extend)$/.test(id);
 export const magiModel=(id:string)=>/^sand\/magi-2\/(text|image|reference)-to-video$/.test(id);
 export const magiEstimate=(id:string,requested:unknown)=>magiModel(id)&&(id!=="sand/magi-2/text-to-video"||requested===true);
 const framePair=(id:string)=>id==="sand/magi-2/image-to-video"||id==="kling-video/v4.5-preview/image-to-video"||/^bytedance\/seedance-2\.6\/(flash\/)?image-to-video$/.test(id);
@@ -216,14 +217,14 @@ export const museClip=(id:string)=>id==="meta/muse-video-2.0/edit"||id==="meta/m
 export const seedClip=(id:string)=>/^bytedance\/seedance-2\.6\/(flash\/)?video-(edit|extend)$/.test(id);
 export const needsMuseEstimate=(id:string,input:Record<string,unknown>)=>
  museClip(id)||(museReference(id)&&input.video_urls!==undefined);
-const sourceClip=(id:string)=>seedClip(id)||museClip(id);
+const sourceClip=(id:string)=>seedClip(id)||museClip(id)||wanClip(id);
 const seedRefs=(id:string)=>/^bytedance\/seedance-2\.6\/(flash\/)?reference-to-video$/.test(id);
 function enrichModel(model:RavsModel):RavsModel {
  const spec=hfModelSpecs.find(s=>s.id===model.modelId);
  const fields=spec?.parameters||[];
  const field=(name:string)=>fields.find(f=>f.name===name);
  const duration=field("duration");
- const maxReferences=museClip(model.modelId)?20:(seedRefs(model.modelId)||seedClip(model.modelId)?(model.modelId.includes("/flash/")?10:30):0)||imageLimits[model.modelId]||(framePair(model.modelId)?2:0)||(model.modelId.startsWith("marketing-studio/")?16:model.slug==="ai-influencer"?3:model.slug==="genjutsu-restyle"?5:model.slug==="qwen-image-3-edit"?3:model.maxReferences||8);
+ const maxReferences=wanClip(model.modelId)?(model.modelId.endsWith("/video-edit")?50:0):museClip(model.modelId)?20:(seedRefs(model.modelId)||seedClip(model.modelId)?(model.modelId.includes("/flash/")?10:30):0)||imageLimits[model.modelId]||(framePair(model.modelId)?2:0)||(model.modelId.startsWith("marketing-studio/")?16:model.slug==="ai-influencer"?3:model.slug==="genjutsu-restyle"?5:model.slug==="qwen-image-3-edit"?3:model.maxReferences||8);
  const ordered=(f:HfParameter|undefined,fallback:string[])=>f?.options?[(String(f.default)),...f.options].filter((x,i,a)=>f.options!.includes(x)&&a.indexOf(x)===i):typeof f?.default==="string"?[f.default]:fallback;
  return {...model,maxReferences,apiVerified:!!spec?.verified,badge:spec?.verified?model.badge:"API ШАЛГАЖ БАЙНА",apiReason:spec?.verified?"":"Энэ хувилбарын API баримт эсвэл холболтын шаардлага бүрэн баталгаажаагүй. Параметртэй өөр хувилбар сонгоно уу.",apiSource:spec?.source,parameters:fields,
   resolutions:ordered(field("resolution"),["auto"]),aspectRatios:ordered(field("aspect_ratio"),["auto"]),
@@ -297,6 +298,15 @@ function validateParameter(field:HfParameter,value:unknown):unknown {
 export function buildProviderInput(model:RavsModel,raw:Record<string,unknown>){
  if(!model.apiVerified)throw new Error(model.apiReason||"Энэ загварын API холболтыг баталгаажуулж байна.");
  const extra=objectValue(raw.modelOptions);
+ if(wanClip(model.modelId)){
+  const edit=model.modelId.endsWith("/video-edit");
+  if(edit&&raw.duration!==undefined&&raw.duration!==-1)
+   throw new Error("Засварын хугацааг эх клипээс авна.");
+  if(!edit&&(raw.imageUrl||Array.isArray(raw.referenceUrls)&&raw.referenceUrls.length))
+   throw new Error("Сунгахад зөвхөн эх видео, тайлбар ашиглана.");
+  if(raw.video_urls||raw.audio_urls||extra.image_urls||extra.video_url||extra.mode||extra.duration!==undefined)
+   throw new Error("Клип болон жишиг зургийг зориулалтын хэсгээр оруулна уу.");
+ }
  if(magiModel(model.modelId)&&(raw.video_urls||raw.audio_urls||extra.video_url||extra.audio_url||extra.end_image_url||extra.image_urls))
   throw new Error("MAGI-2 горимд зургийн талбарыг ашиглана уу.");
  if(Array.isArray(raw.referenceUrls)&&raw.referenceUrls.length+(raw.imageUrl?1:0)>(model.maxReferences||8))throw new Error("Жишиг материалын тоо хэтэрсэн байна.");
@@ -353,6 +363,7 @@ export function buildProviderInput(model:RavsModel,raw:Record<string,unknown>){
   if(value===undefined||value===""&&!field.required)value=field.default;
   value=validateParameter(field,value);if(value!==undefined)input[field.name]=value;
  }
+ if(wanClip(model.modelId)&&model.modelId.endsWith("/video-edit"))input.duration=-1;
  if(museReference(model.modelId)&&!videoList.length)delete input.video_urls;
  if((sourceClip(model.modelId)||museReference(model.modelId))&&Array.isArray(input.image_urls)&&!input.image_urls.length)delete input.image_urls;
  if(model.modelId.startsWith("marketing-studio/image")&&input.enhance_prompt&&(!input.preset_id||!(input.image_urls as unknown[])?.length))throw new Error("Зарын хэв маяг болон бүтээгдэхүүний зураг сонгоно уу.");

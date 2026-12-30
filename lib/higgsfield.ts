@@ -19,6 +19,10 @@ async function hfFetch(path: string, init?: RequestInit) {
  }
  return payload;
 }
+export async function estimateWanClip(id:string,input:HfJson){
+ if(!/^alibaba\/happy-wan(-prime)?\/video-(edit|extend)$/.test(id))throw new Error("Загвар буруу байна.");
+ return hfFetch("/estimate/"+id,{method:"POST",body:JSON.stringify(input)});
+}
 export async function estimateMagi(modelId:string,input:HfJson){
  if(!["sand/magi-2/text-to-video","sand/magi-2/image-to-video","sand/magi-2/reference-to-video"].includes(modelId))
   throw new Error("Загвар буруу байна.");
