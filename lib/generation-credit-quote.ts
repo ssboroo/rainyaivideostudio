@@ -1,6 +1,7 @@
 import {liveProviderCostUsd} from "./higgsfield-live-feed.ts";
 import {ownsImageUpload} from "./image-upload-proof";
-import {magiModel,needsMuseEstimate,museReference,seedClip,type RavsModel} from "./models.ts";
+import {wanClipPrice} from "./wan-clip-price.ts";
+import {wanClip,magiModel,needsMuseEstimate,museReference,seedClip,type RavsModel} from "./models.ts";
 import {estimateCredits} from "./model-credit-estimate.ts";
 import {readClipProof} from "./clip-proof.ts";
 import {creditsForUsd,PricingUnavailableError} from "./api-pricing.ts";
@@ -71,13 +72,27 @@ export async function quoteMagi(userId:string|null,model:RavsModel,input:Record<
   throw new PricingUnavailableError("Өөрийн жишиг зургийг дахин байршуулна уу.");
  return {credits:await accountCredits(model.modelId,input,estimate)};
 }
+export async function quoteWanClip(userId:string|null,model:RavsModel,input:Record<string,unknown>,raw:Record<string,unknown>,
+ estimate:(id:string,input:Record<string,unknown>)=>Promise<Record<string,unknown>>){
+ if(!userId||!model.apiVerified||!wanClip(model.modelId))throw new PricingUnavailableError("Нэвтэрч загвараа шалгана уу.");
+ const source=readClipProof(raw.clipToken,userId,input.video_url,45);
+ if(source===null)throw new PricingUnavailableError("Өөрийн эх клипийг дахин бэлтгэнэ үү.");
+ const images=input.image_urls,proofs=raw.imageProofs;
+ if(images!==undefined&&(!model.modelId.endsWith("/video-edit")||!Array.isArray(images)||!images.length||images.length>50||
+    !Array.isArray(proofs)||proofs.length!==images.length||images.some((url,i)=>!ownsImageUpload(userId,url,proofs[i]))))
+  throw new PricingUnavailableError("Жишиг зураг бүрийг өөрийн бүртгэлээр дахин байршуулна уу.");
+ const price=wanClipPrice(model.modelId,input,source);
+ const credits=await accountCredits(model.modelId,input,estimate,source,price);
+ return {credits,verifiedSourceSeconds:source,outputSeconds:price.output};
+}
+
 async function accountCredits(id:string,input:Record<string,unknown>,
- estimate:(id:string,input:Record<string,unknown>)=>Promise<Record<string,unknown>>,seconds?:number){
- const live=liveProviderCostUsd(id,seconds===undefined?input:{...input,__verifiedClipSeconds:seconds});
+ estimate:(id:string,input:Record<string,unknown>)=>Promise<Record<string,unknown>>,seconds?:number,price?:{usd:number;output:number}){
+ const live=liveProviderCostUsd(id,seconds===undefined?input:{...input,duration:price?.output??input.duration,__verifiedClipSeconds:seconds});
  try {
   if(process.env.RAVS_PRICING_HOLD==="true")throw new Error();
   const {usd}=await estimate(id,input);
   if(typeof usd!=="string"||!/^\d+(?:\.\d+)?$/.test(usd)||!(Number(usd)>0))throw new Error();
-  return creditsForUsd(Math.max(Number(usd),live??0));
+  return creditsForUsd(Math.max(Number(usd),live??0,price?.usd??0));
  }catch{throw new PricingUnavailableError("Үнийг баталгаажуулж чадсангүй. Кредит суутгаагүй.");}
 }

@@ -36,11 +36,12 @@ export async function POST(request:Request){
  let directory="";
  try{
   const form=await request.formData();
+  const limit=form.get("workflow")==="happy-wan"?45:30;
   const media=form.get("file"),rights=form.get("confirmRights");
   const start=Number(form.get("start")),end=Number(form.get("end"));
   if(rights!=="true")return error("Эх видеог ашиглах эрхээ баталгаажуулна уу.");
   if(!(media instanceof File)||!validClipSourceType(media.name,media.type)||media.size===0||media.size>MAX_FILE)return error("MP4 (80MB хүртэл) файл оруулна уу.",413);
-  if(!form.has("start")||!form.has("end")||!validClipWindow(start,end))return error("Клипийн эхлэл, төгсгөл 1–30 секунд байна.");
+  if(!form.has("start")||!form.has("end")||!validClipWindow(start,end,limit))return error("Клипийн эхлэл, төгсгөл 1–"+limit+" секунд байна.");
   directory=await mkdtemp(join(tmpdir(),"ravs-clip-"));
   const input=join(directory,"input.mp4"),output=join(directory,"clip.mp4");
   await writeFile(input,Buffer.from(await media.arrayBuffer()));
@@ -71,7 +72,7 @@ export async function POST(request:Request){
     probe.on("error",()=>reject(new Error("Бэлэн клипийн хугацааг шалгаж чадсангүй.")));
     probe.on("close",code=>code===0?resolve(Number(buffer.trim())):reject(new Error("Бэлэн клипийн хугацаа буруу.")));
   });
-  if(!Number.isFinite(finalProbe)||finalProbe<0.8||finalProbe>30.05)return error("Гарсан клип 1–30 секундийн хязгаараас гарсан байна.");
+  if(!Number.isFinite(finalProbe)||finalProbe<0.8||finalProbe>limit)return error("Гарсан клип 1–"+limit+" секундийн хязгаараас гарсан байна.");
   const clipDuration=Math.max(end-start,finalProbe);
   const signed=await createSignedUpload("video/mp4");
   const uploadURL=new URL(String(signed.upload_url)),url=new URL(String(signed.public_url));
@@ -80,7 +81,7 @@ export async function POST(request:Request){
   const put=await fetch(uploadURL,{method:"PUT",headers:(signed.upload_headers||{}) as Record<string,string>,body:new Uint8Array(buffer),redirect:"error",signal:AbortSignal.timeout(45000)});
   if(!put.ok)throw Error("Клипийг Higgsfield-д байршуулж чадсангүй.");
   return NextResponse.json({videoUrl:url.toString(),duration:clipDuration,
-   clipToken:issueClipProof(user.id,url.toString(),clipDuration),source:"user_uploaded_original",
+   clipToken:issueClipProof(user.id,url.toString(),clipDuration,limit),source:"user_uploaded_original",
    message:"Genjutsu-д бэлэн. Кредит зөвхөн дараагийн үүсгэлтэд зарцуулагдана."},
    {headers:{"Cache-Control":"no-store"}});
  }catch(e){

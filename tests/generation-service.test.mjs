@@ -281,3 +281,39 @@ test('MAGI-2 validates ordered image ownership and rechecks the estimate without
   }
  }finally{if(old===undefined)delete process.env.SESSION_SECRET;else process.env.SESSION_SECRET=old;}
 });
+
+test('Happy Wan validates clips, optional edit images, price floor, approval and replay',async()=>{
+ const {issueClipProof,readClipProof}=await tsImport('../lib/clip-proof.ts',{parentURL:import.meta.url});
+ const {issueImageProof}=await tsImport('../lib/image-upload-proof.ts',{parentURL:import.meta.url});
+ const old=process.env.SESSION_SECRET;process.env.SESSION_SECRET='testing-secret-0123456789-hmac-security-key';
+ try{
+  const videoUrl='https://cdn.example.com/owned.mp4',imageUrl='https://cdn.example.com/owned.png';
+  const clipToken=issueClipProof('user-a',videoUrl,45,45);
+  assert.equal(readClipProof(clipToken,'user-a',videoUrl),null);
+  assert.throws(()=>issueClipProof('user-a',videoUrl,45.1,45));
+  for(const edit of [false,true]){
+   const {service,deps,calls,rows}=fixture();
+   const raw={modelSlug:edit?'alibaba-happy-wan-video-edit':'alibaba-happy-wan-prime-video-extend',
+    videoUrl,clipToken,prompt:'follow the car',resolution:'480p',duration:edit?-1:5,
+    ...(edit?{imageUrl,imageProofs:[issueImageProof('user-a',imageUrl)]}:{})};
+   const options={idempotencyKey:'wan-owned-video',maxCredits:9000};
+   let estimates=0,usd='0.01',quoted;
+   deps.estimateWanClip=async(id,input)=>{estimates++;quoted=input;return {usd};};
+   for(const bad of [{videoUrl:videoUrl+'?new=1'},{clipToken:issueClipProof('user-b',videoUrl,3)},{clipToken:undefined}])
+    await assert.rejects(service.create('user-a',{...raw,...bad},options));
+   if(edit)await assert.rejects(service.create('user-a',{...raw,imageProofs:[issueImageProof('user-b',imageUrl)]},options));
+   assert.equal(estimates,0);
+   await assert.rejects(service.create('user-a',raw,{...options,maxCredits:1}),{status:409});
+   usd='';await assert.rejects(service.create('user-a',raw,options),{status:422});
+   usd='11';await assert.rejects(service.create('user-a',raw,options),{status:409});
+   assert.equal(calls.reserves,0);
+   usd='0.01';await service.create('user-a',raw,options);
+   assert.deepEqual(rows[0].input,quoted);
+   assert.equal(quoted.duration,edit?-1:5);assert.equal(quoted.clipToken,undefined);assert.equal(quoted.imageProofs,undefined);
+   const floor=edit?45*.05*2:45*.0408+5*.068;
+   assert.equal(rows[0].costCredits,Math.ceil(floor*3900*1.9/(100000/12000)));
+   assert.equal((await service.create('user-a',raw,options)).reused,true);
+   assert.equal(calls.submits,1);assert.equal(calls.reserves,1);
+  }
+ }finally{if(old===undefined)delete process.env.SESSION_SECRET;else process.env.SESSION_SECRET=old;}
+});

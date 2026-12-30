@@ -82,8 +82,10 @@ export function modelGuide(m:RavsModel){
  const examplePrompt=family==='qwen'&&/\/edit$/.test(id)?'Эх зургийн хүний нүүр, хувцас, биеийн байрлал, бүтээгдэхүүний шошгыг хэвээр хадгал. Зөвхөн арын дэвсгэрийг зөөлөн гэрэлтэй минимал студи болгон өөрчил. Илүүдэл бичиг нэмэхгүй.':notes.prompt;
  const mode=modelMode(m);
  const required=(m.parameters||[]).filter(f=>f.required).map(f=>parameterLabel(f.name));
- const input=m.supportsVideo&&m.supportsImage?'Эх видео болон дүрийн зураг бэлд.':m.supportsVideo?'Эх видео бэлд.':m.supportsImage||m.supportsMultipleReferences?'Тод, чанартай жишиг зураг бэлд.':'Гол санаагаа тодорхой бич.';
+ const input=id.startsWith("alibaba/happy-wan")&&id.endsWith("/video-edit")?"Эх видео бэлдэнэ. Хүсвэл жишиг зураг нэмж болно.":m.supportsVideo&&m.supportsImage?'Эх видео болон дүрийн зураг бэлд.':m.supportsVideo?'Эх видео бэлд.':m.supportsImage||m.supportsMultipleReferences?'Тод, чанартай жишиг зураг бэлд.':'Гол санаагаа тодорхой бич.';
  const tips=[notes.tip];
+ if(id.startsWith("alibaba/happy-wan")&&id.endsWith("/video-edit"))tips.unshift("Эх клипийн уртыг хадгална. Эх ба гаралтын секундийг хоёуланг нь тооцно.");
+ if(id.startsWith("alibaba/happy-wan")&&id.endsWith("/video-extend"))tips.unshift("Шинэ хэсгийг 2–45 секундээр сонгоно. Үнэд эх клипийн хугацаа бас орно.");
  if(id.startsWith("bytedance/seedance-2.6/")){
   if(id.endsWith("/video-edit"))tips.unshift("Засварын үнийг эх клипийн хугацааг бүхэл секунд рүү дээш тоймлож тооцно.");
   if(id.endsWith("/video-extend"))tips.unshift("Эх клипийн дараах үйлдлийг дүрсэлнэ. Зөвхөн шинээр нэмэх секундээр тооцно.");
