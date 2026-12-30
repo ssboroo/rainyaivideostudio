@@ -1,4 +1,5 @@
 import {ensureLiveHiggsfieldTariffs,liveCatalogStatus} from "@/lib/higgsfield-live-feed";
+import {quoteRefreshMs} from "@/lib/quote-window";
 import {NextResponse} from "next/server";
 import {estimateWanClip,estimateMagi,estimateMuse} from "@/lib/higgsfield";
 import {wanClip,magiEstimate,needsMuseEstimate,getModel,buildProviderInput} from "@/lib/models";
@@ -23,13 +24,14 @@ export async function POST(request:Request){
   const input=buildProviderInput(model,raw);
   const user=await requireUser();
   await ensureLiveHiggsfieldTariffs();
+  const refreshAfterMs=quoteRefreshMs(model.modelId,Date.now());
   const quote=wanClip(model.modelId)
    ?await quoteWanClip(user?.id||null,model,input,raw,estimateWanClip)
    :magiEstimate(model.modelId,raw.accountQuote)
    ?await quoteMagi(user?.id||null,model,input,raw.imageProofs,estimateMagi)
    :needsMuseEstimate(model.modelId,input)?await quoteMuse(user?.id||null,model,input,raw.clipToken,estimateMuse):quoteValidatedGeneration(user?.id||null,model,input,raw.clipToken);
   return NextResponse.json({
-   modelSlug:model.slug,credits:quote.credits,pricingStatus:"confirmed",catalogRevision:liveCatalogStatus().revision,
+   refreshAfterMs,modelSlug:model.slug,credits:quote.credits,pricingStatus:"confirmed",catalogRevision:liveCatalogStatus().revision,
    resolution:input.resolution||null,durationSeconds:input.duration===-1?quote.verifiedSourceSeconds:input.duration??quote.verifiedSourceSeconds??null,
    sourceSeconds:quote.verifiedSourceSeconds??null,
    disclaimer:"Энэ нь одоогийн API-т суурилсан үнийн тооцоо. Үүсгэх товч дарахад сервер дахин шалгаж, зөвшөөрсөн кредитээс хэтрүүлэхгүй.",

@@ -1,3 +1,4 @@
+import {museOfferActive} from "./quote-window.ts";
 import {liveProviderCostUsd} from "./higgsfield-live-feed.ts";
 // Higgsfield API list-price estimates (NOT Higgsfield's website subscription).
 // 3,900 MNT/USD is a CONSERVATIVE INTERNAL PLANNING RATE, not a claimed live FX quote.
@@ -88,7 +89,7 @@ export function providerCostUsd(id: string, input: Record<string, unknown>): num
   // Muse offer ends at 00:00 UTC. Re-quote at reservation using the server clock.
   if (id==='meta/muse-image-2.0/edit'||id==='meta/muse-image-2.0/text-to-image'||/^meta\/muse-video-2\.0\/(text|reference)-to-video$/.test(id)){
     const now=Date.now();
-    const discount=now>=Date.UTC(2026,11,22)&&now<Date.UTC(2027,0,1) ? .5 : 1;
+    const discount=museOfferActive(now) ? .5 : 1;
     if(id.includes('muse-image'))return ['1k','2k'].includes(resolution)&&batch===1 ? .02*discount:unavailable();
     if(resolution!=='720p'||!Number.isInteger(seconds)||seconds<4||seconds>30)return unavailable();
     return seconds*.08*discount;
