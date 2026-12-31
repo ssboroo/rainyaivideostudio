@@ -5,7 +5,7 @@ import { Generation, GenerationStatus, Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { env, higgsfieldKeyConfigured } from "@/lib/env";
 import {eligibleDraft,finalModel} from "./kling-draft";
-import { wanClip, magiEstimate, needsMuseEstimate, getModel, buildProviderInput } from "@/lib/models";
+import { needsWanEstimate,wanReference,wanClip, magiEstimate, needsMuseEstimate, getModel, buildProviderInput } from "@/lib/models";
 import {quoteWanClip,quoteMagi,quoteMuse,quoteFinalSeconds,quoteValidatedGeneration} from "@/lib/generation-credit-quote";
 import { reserveCredits, refundGeneration, markTerminalAndRefund } from "@/lib/credits";
 import { estimateWanClip, estimateMagi, estimateMuse, submitGeneration, getGenerationStatus, cancelGeneration, mapProviderStatus } from "@/lib/higgsfield";
@@ -88,10 +88,10 @@ export function createGenerationService(deps: typeof defaults = defaults) {
     let cost: number;
     try {
       await ensureLiveHiggsfieldTariffs();
-      cost = draft?quoteFinalSeconds(draft.seconds):wanClip(model.modelId)
+      cost = draft?quoteFinalSeconds(draft.seconds):needsWanEstimate(model.modelId,input)
         ?(await quoteWanClip(userId,model,input,raw,deps.estimateWanClip)).credits
         :magiEstimate(model.modelId,raw.accountQuote)
-        ?(await quoteMagi(userId,model,input,raw.imageProofs,deps.estimateMagi)).credits
+        ?(await quoteMagi(userId,model,input,raw,deps.estimateMagi)).credits
         :needsMuseEstimate(model.modelId,input)
         ?(await quoteMuse(userId,model,input,raw.clipToken,deps.estimateMuse)).credits
         :quoteValidatedGeneration(userId,model,input,raw.clipToken).credits;
@@ -109,7 +109,7 @@ export function createGenerationService(deps: typeof defaults = defaults) {
     let generation: Generation;
     try {
       generation = await deps.reserveCredits(userId, cost, { externalRequestKey, modelSlug: target.slug, modelId: target.modelId, kind: target.kind,
-        prompt: typeof raw.prompt === "string" ? raw.prompt.trim().slice(0, wanClip(model.modelId)?25000:model.modelId.startsWith("sand/magi-2/")?15000:6000) : "", input: input as Prisma.InputJsonValue, status: "PENDING", costCredits: cost });
+        prompt: typeof raw.prompt === "string" ? raw.prompt.trim().slice(0, (wanClip(model.modelId)||wanReference(model.modelId))?25000:model.modelId.startsWith("sand/magi-2/")?15000:6000) : "", input: input as Prisma.InputJsonValue, status: "PENDING", costCredits: cost });
     } catch (error) {
       if (typeof error === "object" && error && "code" in error && error.code === "P2002") { const replay = await existing(); if (replay) return replay; }
       if (error instanceof Error && error.message.includes("Credit")) throw new GenerationServiceError("Кредит хүрэлцэхгүй байна.", 402);

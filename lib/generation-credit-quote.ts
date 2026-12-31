@@ -1,7 +1,7 @@
 import {liveProviderCostUsd} from "./higgsfield-live-feed.ts";
 import {ownsImageUpload} from "./image-upload-proof";
 import {wanClipPrice} from "./wan-clip-price.ts";
-import {wanClip,magiModel,needsMuseEstimate,museReference,seedClip,type RavsModel} from "./models.ts";
+import {referenceLimits,needsWanEstimate,wanReference,magiModel,needsMuseEstimate,museReference,seedClip,type RavsModel} from "./models.ts";
 import {estimateCredits} from "./model-credit-estimate.ts";
 import {readClipProof} from "./clip-proof.ts";
 import {creditsForUsd,PricingUnavailableError} from "./api-pricing.ts";
@@ -42,43 +42,56 @@ export function quoteFinalSeconds(seconds:number){
  const live=liveProviderCostUsd("kling-video/v4.5-preview/finalize-draft",{duration:seconds,resolution:"1080p"});
  return creditsForUsd(live??seconds*.197);
 }
+// Never use client duration metadata. Every proof must match its URL in order.
+function verifiedReferences(userId:string,id:string,input:Record<string,unknown>,token:unknown){
+ const limits=referenceLimits(id);
+ const videos=input.video_urls;
+ const proofs=Array.isArray(token)?token:[token];
+ if(!limits||!Array.isArray(videos)||!videos.length||videos.length>limits.count||
+    videos.length!==proofs.length||new Set(videos).size!==videos.length||
+    input.video_url!==undefined||input.audio_urls!==undefined)
+  throw new PricingUnavailableError("Жишиг клип бүрийг тусад нь баталгаажуулна уу.");
+ let seconds=0;
+ for(const [i,video] of videos.entries()){
+  const duration=readClipProof(proofs[i],userId,video,limits.total);
+  if(duration===null||duration<limits.min)
+   throw new PricingUnavailableError(`Өөрийн ${limits.min}–${limits.total} секундийн клипийг дахин бэлтгэнэ үү.`);
+  seconds+=duration;
+ }
+ if(seconds>limits.total)throw new PricingUnavailableError(`Клипийн нийт хугацаа ${limits.total} секундээс хэтэрсэн байна.`);
+ return seconds;
+}
 export async function quoteMuse(userId:string|null,model:RavsModel,input:Record<string,unknown>,token:unknown,
  estimate:(id:string,input:Record<string,unknown>)=>Promise<Record<string,unknown>>){
  if(!userId||!model.apiVerified||!needsMuseEstimate(model.modelId,input))throw new PricingUnavailableError("Нэвтэрч загвараа шалгана уу.");
  const reference=museReference(model.modelId);
- const videos=reference?input.video_urls:[input.video_url];
- const proofs=reference&&Array.isArray(token)?token:[token];
- if(!Array.isArray(videos)||!videos.length||videos.length>5||videos.length!==proofs.length||
-    new Set(videos).size!==videos.length||input.audio_urls!==undefined||
-    (reference?input.video_url!==undefined:input.video_urls!==undefined))
-  throw new PricingUnavailableError("Жишиг клип бүрийг тусад нь баталгаажуулна уу.");
- let seconds=0;
- for(const [i,video] of videos.entries()){
-  const duration=readClipProof(proofs[i],userId,video);
-  if(duration===null||duration<4||duration>30)
-   throw new PricingUnavailableError("Өөрийн 4–30 секундийн клипийг дахин бэлтгэнэ үү.");
-  seconds+=duration;
- }
- if(seconds>30)throw new PricingUnavailableError("Жишиг клипүүдийн нийт хугацаа 30 секундээс хэтэрсэн байна.");
+ const seconds=reference?verifiedReferences(userId,model.modelId,input,token):readClipProof(token,userId,input.video_url);
+ if(seconds===null||seconds<4||(!reference&&(input.video_urls!==undefined||input.audio_urls!==undefined)))
+  throw new PricingUnavailableError("Өөрийн 4–30 секундийн эх клипийг дахин бэлтгэнэ үү.");
  return {credits:await accountCredits(model.modelId,input,estimate,seconds),verifiedSourceSeconds:seconds};
 }
 
-export async function quoteMagi(userId:string|null,model:RavsModel,input:Record<string,unknown>,proofs:unknown,
+export async function quoteMagi(userId:string|null,model:RavsModel,input:Record<string,unknown>,raw:Record<string,unknown>,
  estimate:(id:string,input:Record<string,unknown>)=>Promise<Record<string,unknown>>):Promise<{credits:number;verifiedSourceSeconds?:number}>{
  if(!userId||!model.apiVerified||!magiModel(model.modelId))throw new PricingUnavailableError("Нэвтэрч загвараа шалгана уу.");
+ const proofs=raw.imageProofs;
+ const seconds=input.video_urls!==undefined?verifiedReferences(userId,model.modelId,input,raw.clipToken):undefined;
  const images=model.modelId.endsWith("/reference-to-video")?input.image_urls:[input.image_url,input.end_image_url].filter(Boolean);
- if(!model.modelId.endsWith("/text-to-video")&&(!Array.isArray(images)||!images.length||images.length>10||
+ if(!model.modelId.endsWith("/text-to-video")&&!(seconds!==undefined&&images===undefined)&&(!Array.isArray(images)||!images.length||images.length>10||
    !Array.isArray(proofs)||proofs.length!==images.length||images.some((url,i)=>!ownsImageUpload(userId,url,proofs[i]))))
   throw new PricingUnavailableError("Өөрийн жишиг зургийг дахин байршуулна уу.");
- return {credits:await accountCredits(model.modelId,input,estimate)};
+ return {credits:await accountCredits(model.modelId,input,estimate,seconds),verifiedSourceSeconds:seconds};
 }
 export async function quoteWanClip(userId:string|null,model:RavsModel,input:Record<string,unknown>,raw:Record<string,unknown>,
  estimate:(id:string,input:Record<string,unknown>)=>Promise<Record<string,unknown>>){
- if(!userId||!model.apiVerified||!wanClip(model.modelId))throw new PricingUnavailableError("Нэвтэрч загвараа шалгана уу.");
- const source=readClipProof(raw.clipToken,userId,input.video_url,45);
+ if(!userId||!model.apiVerified||!needsWanEstimate(model.modelId,input))throw new PricingUnavailableError("Нэвтэрч загвараа шалгана уу.");
+ const reference=wanReference(model.modelId);
+ const source=reference?(input.video_urls===undefined?0:verifiedReferences(userId,model.modelId,input,raw.clipToken))
+  :readClipProof(raw.clipToken,userId,input.video_url,45);
  if(source===null)throw new PricingUnavailableError("Өөрийн эх клипийг дахин бэлтгэнэ үү.");
  const images=input.image_urls,proofs=raw.imageProofs;
- if(images!==undefined&&(!model.modelId.endsWith("/video-edit")||!Array.isArray(images)||!images.length||images.length>50||
+ if(reference&&!source&&!images)throw new PricingUnavailableError("Жишиг зураг эсвэл клип сонгоно уу.");
+ if(images!==undefined&&((!reference&&!model.modelId.endsWith("/video-edit"))||!Array.isArray(images)||!images.length||images.length>50||
     !Array.isArray(proofs)||proofs.length!==images.length||images.some((url,i)=>!ownsImageUpload(userId,url,proofs[i]))))
   throw new PricingUnavailableError("Жишиг зураг бүрийг өөрийн бүртгэлээр дахин байршуулна уу.");
  const price=wanClipPrice(model.modelId,input,source);

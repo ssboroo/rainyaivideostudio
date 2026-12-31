@@ -1,8 +1,8 @@
-import {wanClip} from "./models.ts";
+import {wanClip,wanReference} from "./models.ts";
 
-// USD per input second and per output second, from the edit and extend API references.
+// USD per input second and per output second, from the reference, edit and extend API references.
 export function wanClipPrice(id:string,input:Record<string,unknown>,source:number){
- if(!wanClip(id)||!Number.isFinite(source)||source<1||source>45)
+ if((!wanClip(id)&&!wanReference(id))||!Number.isFinite(source)||source<(wanReference(id)?0:1)||source>45)
   throw new Error("Эх видеоны хугацааг баталгаажуулна уу.");
  const edit=id.endsWith("/video-edit");
  const output=edit?source:input.duration;

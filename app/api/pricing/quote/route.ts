@@ -2,7 +2,7 @@ import {ensureLiveHiggsfieldTariffs,liveCatalogStatus} from "@/lib/higgsfield-li
 import {quoteRefreshMs} from "@/lib/quote-window";
 import {NextResponse} from "next/server";
 import {estimateWanClip,estimateMagi,estimateMuse} from "@/lib/higgsfield";
-import {wanClip,magiEstimate,needsMuseEstimate,getModel,buildProviderInput} from "@/lib/models";
+import {needsWanEstimate,magiEstimate,needsMuseEstimate,getModel,buildProviderInput} from "@/lib/models";
 import {quoteWanClip,quoteMagi,quoteMuse,quoteValidatedGeneration} from "@/lib/generation-credit-quote";
 import {requireUser} from "@/lib/http";
 import {boundedBody} from "@/lib/mcp-oauth";
@@ -12,7 +12,7 @@ const headers={"Cache-Control":"no-store"};
 export async function POST(request:Request){
  let raw:Record<string,unknown>;
  try {
-  const content=await boundedBody(request,32768);
+  const content=await boundedBody(request,65536);
   const parsed=JSON.parse(content);
   if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))
    return NextResponse.json({error:"Үнийн тохиргоо буруу байна."},{status:400,headers});
@@ -25,10 +25,10 @@ export async function POST(request:Request){
   const user=await requireUser();
   await ensureLiveHiggsfieldTariffs();
   const refreshAfterMs=quoteRefreshMs(model.modelId,Date.now());
-  const quote=wanClip(model.modelId)
+  const quote=needsWanEstimate(model.modelId,input)
    ?await quoteWanClip(user?.id||null,model,input,raw,estimateWanClip)
    :magiEstimate(model.modelId,raw.accountQuote)
-   ?await quoteMagi(user?.id||null,model,input,raw.imageProofs,estimateMagi)
+   ?await quoteMagi(user?.id||null,model,input,raw,estimateMagi)
    :needsMuseEstimate(model.modelId,input)?await quoteMuse(user?.id||null,model,input,raw.clipToken,estimateMuse):quoteValidatedGeneration(user?.id||null,model,input,raw.clipToken);
   return NextResponse.json({
    refreshAfterMs,modelSlug:model.slug,credits:quote.credits,pricingStatus:"confirmed",catalogRevision:liveCatalogStatus().revision,
