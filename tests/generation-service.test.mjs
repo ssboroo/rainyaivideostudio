@@ -317,3 +317,63 @@ test('Happy Wan validates clips, optional edit images, price floor, approval and
   }
  }finally{if(old===undefined)delete process.env.SESSION_SECRET;else process.env.SESSION_SECRET=old;}
 });
+
+test('Wan and MAGI references check every signed clip and image before quoting, preserve the approved cap and replay',async()=>{
+ const {issueClipProof}=await tsImport('../lib/clip-proof.ts',{parentURL:import.meta.url});
+ const {issueImageProof}=await tsImport('../lib/image-upload-proof.ts',{parentURL:import.meta.url});
+ const old=process.env.SESSION_SECRET;process.env.SESSION_SECRET='testing-secret-0123456789-hmac-security-key';
+ try{
+  for(const [family,n,total] of [['alibaba-happy-wan',10,45],['alibaba-happy-wan-prime',10,45],['sand-magi-2',5,30]]){
+   const {service,deps,calls,rows}=fixture(),magi=family.startsWith('sand');
+   const imageUrl='https://cdn.example.org/guide.png';
+   const videoUrls=Array.from({length:n},(_,i)=>'https://cdn.example.org/'+i+'.mp4');
+   const clipToken=videoUrls.map(v=>issueClipProof('user-a',v,total/n,total));
+   const raw={modelSlug:family+'-reference-to-video',prompt:'clouds',duration:5,resolution:'1080p',videoUrls,clipToken,
+    imageUrl,imageProofs:[issueImageProof('user-a',imageUrl)]};
+   const options={idempotencyKey:'ordered-reference-check',maxCredits:9900};
+   let estimates=0,quoted,usd='0.40';
+   deps[magi?'estimateMagi':'estimateWanClip']=async(id,input)=>{estimates++;quoted=input;return {usd};};
+   for(const bad of [{imageProofs:[]},{imageProofs:[issueImageProof('user-b',imageUrl)]},
+    {clipToken:clipToken.toReversed()},{clipToken:clipToken.with(1,issueClipProof('user-b',videoUrls[1],3))},
+    {clipToken:clipToken.with(0,issueClipProof('user-a',videoUrls[0],total/n+.01))},
+    {clipToken:clipToken.with(0,issueClipProof('user-a',videoUrls[0],magi?1.99:.99))}])
+    await assert.rejects(service.create('user-a',{...raw,...bad},options));
+   assert.equal(estimates,0);assert.equal(calls.reserves,0);
+   await assert.rejects(service.create('user-a',raw,{...options,maxCredits:1}),{status:409});
+   usd='';await assert.rejects(service.create('user-a',raw,options),{status:422});
+   assert.equal(calls.reserves,0);
+   usd='0.40';await service.create('user-a',raw,options);
+   const floor=magi?.40:family.endsWith('prime')?45*.168+5*.28:45*.2+5*.2;
+   assert.equal(rows[0].costCredits,Math.ceil(floor*3900*1.9/(100000/12000)));
+   assert.deepEqual(quoted.video_urls,videoUrls);assert.deepEqual(quoted.image_urls,[imageUrl]);
+   assert.deepEqual(quoted,rows[0].input);assert.equal(quoted.clipToken,undefined);assert.equal(quoted.imageProofs,undefined);
+   assert.equal((await service.create('user-a',raw,options)).reused,true);
+   assert.equal(calls.reserves,1);assert.equal(calls.submits,1);assert.equal(estimates,3);
+  }
+ }finally{if(old===undefined)delete process.env.SESSION_SECRET;else process.env.SESSION_SECRET=old;}
+});
+
+test('video-only references omit empty image arrays and standard Wan accepts owned images alone',async()=>{
+ const {issueClipProof}=await tsImport('../lib/clip-proof.ts',{parentURL:import.meta.url});
+ const {issueImageProof}=await tsImport('../lib/image-upload-proof.ts',{parentURL:import.meta.url});
+ const old=process.env.SESSION_SECRET;process.env.SESSION_SECRET='testing-secret-0123456789-hmac-security-key';
+ try{
+  for(const family of ['alibaba-happy-wan','alibaba-happy-wan-prime','sand-magi-2']){
+   const {service,deps,calls,rows}=fixture();
+   const videoUrl='https://cdn.example.org/guide.mp4',imageUrl='https://cdn.example.org/a.png';
+   const modelSlug=family+'-reference-to-video';
+   const magi=family==='sand-magi-2';
+   deps[magi?'estimateMagi':'estimateWanClip']=async()=>({usd:'0.4'});
+   await service.create('user-a',{modelSlug,prompt:magi?'':'sky',duration:5,resolution:magi?'1080p':'720p',
+    videoUrls:[videoUrl],clipToken:[issueClipProof('user-a',videoUrl,magi?2:45,45)]},
+    {idempotencyKey:'only-video',maxCredits:9500});
+   assert.equal(calls.submits,1);assert.equal(rows[0].input.image_urls,undefined);
+   assert.deepEqual(rows[0].input.video_urls,[videoUrl]);
+   if(family==='alibaba-happy-wan'){
+    await service.create('user-a',{modelSlug,prompt:'sky',imageUrl,imageProofs:[issueImageProof('user-a',imageUrl)]},
+     {idempotencyKey:'only-image',maxCredits:9500});
+    assert.equal(rows[1].input.video_urls,undefined);assert.deepEqual(rows[1].input.image_urls,[imageUrl]);
+   }
+  }
+ }finally{if(old===undefined)delete process.env.SESSION_SECRET;else process.env.SESSION_SECRET=old;}
+});

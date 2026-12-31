@@ -82,7 +82,7 @@ export function modelGuide(m:RavsModel){
  const examplePrompt=family==='qwen'&&/\/edit$/.test(id)?'Эх зургийн хүний нүүр, хувцас, биеийн байрлал, бүтээгдэхүүний шошгыг хэвээр хадгал. Зөвхөн арын дэвсгэрийг зөөлөн гэрэлтэй минимал студи болгон өөрчил. Илүүдэл бичиг нэмэхгүй.':notes.prompt;
  const mode=modelMode(m);
  const required=(m.parameters||[]).filter(f=>f.required).map(f=>parameterLabel(f.name));
- const input=id.startsWith("alibaba/happy-wan")&&id.endsWith("/video-edit")?"Эх видео бэлдэнэ. Хүсвэл жишиг зураг нэмж болно.":m.supportsVideo&&m.supportsImage?'Эх видео болон дүрийн зураг бэлд.':m.supportsVideo?'Эх видео бэлд.':m.supportsImage||m.supportsMultipleReferences?'Тод, чанартай жишиг зураг бэлд.':'Гол санаагаа тодорхой бич.';
+ const input=id.endsWith("/reference-to-video")&&m.supportsVideo?"Жишиг зураг эсвэл видео бэлдэнэ.":id.startsWith("alibaba/happy-wan")&&id.endsWith("/video-edit")?"Эх видео бэлдэнэ. Хүсвэл жишиг зураг нэмж болно.":m.supportsVideo&&m.supportsImage?'Эх видео болон дүрийн зураг бэлд.':m.supportsVideo?'Эх видео бэлд.':m.supportsImage||m.supportsMultipleReferences?'Тод, чанартай жишиг зураг бэлд.':'Гол санаагаа тодорхой бич.';
  const tips=[notes.tip];
  if(id.startsWith("alibaba/happy-wan")&&id.endsWith("/video-edit"))tips.unshift("Эх клипийн уртыг хадгална. Эх ба гаралтын секундийг хоёуланг нь тооцно.");
  if(id.startsWith("alibaba/happy-wan")&&id.endsWith("/video-extend"))tips.unshift("Шинэ хэсгийг 2–45 секундээр сонгоно. Үнэд эх клипийн хугацаа бас орно.");
@@ -94,11 +94,11 @@ export function modelGuide(m:RavsModel){
  if(id==="meta/muse-video-2.0/extend")tips.unshift("Эх клипийн харьцаа хадгалагдана. Зөвхөн үргэлжлэл нь гарна.");
  if(id==="meta/muse-video-2.0/edit")tips.unshift("Юуг хэвээр үлдээхээ бичээрэй. 20 хүртэл жишиг зураг нэмж болно.");
  if(id==="sand/magi-2/image-to-video")tips.unshift("Эхний кадрыг оруулна. Хүсвэл төгсгөлийн кадр нэмж хөдөлгөөнөө тайлбарлана.");
- if(id==="sand/magi-2/reference-to-video")tips.unshift("1–10 жишиг зураг сонгоно. Зураг бүр 30 МБ-аас бага байна.");
+ if(id==="sand/magi-2/reference-to-video")tips.unshift("10 хүртэл зураг, 5 хүртэл клип ашиглана. Клип бүр 2 секундээс багагүй, нийлээд 30 секундээс ихгүй байна.");
  if(id==="meta/muse-image-2.0/edit")tips.unshift("1–10 зураг оруулж, өөрчлөх болон хэвээр үлдээх хэсгүүдээ тодорхой бичээрэй.");
  if(id==="kling-video/v4.5-preview/image-to-video")tips.unshift("Эхний кадрыг заавал, төгсгөлийн кадрыг хүсвэл нэмж оруулна. Ноорог болон 1080p хувилбарыг тусад нь тооцно.");
  if(id==="meta/muse-video-2.0/reference-to-video")tips.unshift("20 хүртэл зураг, 5 хүртэл клип хослуулна. Клип тус бүр 4 секундээс багагүй, нийлээд 30 секундээс ихгүй байна. Тайлбартаа @Image1, @Video1 гэж заана.");
- if(id==="alibaba/happy-wan-prime/reference-to-video")tips.unshift("Зөвхөн зураг ашиглана. Эх зургийг оролцуулаад "+m.maxReferences+" хүртэл зураг оруулна.");
+ if(id==="alibaba/happy-wan-prime/reference-to-video"||id==="alibaba/happy-wan/reference-to-video")tips.unshift("50 хүртэл зураг, нийт 45 секундийн 10 хүртэл клип ашиглана. Эх клип болон гаралтын хугацааг тусад нь тооцно.");
  if(/motion-control/.test(id))tips.push('Дүрийн чиглэлийг зураг эсвэл видеоноос дагах сонголттой. Эх дууг хадгалах эсэхээ тусад нь сонго.');
  if(/restyle/.test(id))tips.push('Эх видео 4 секундээс багагүй, 200 MiB-аас ихгүй. 30 секундээс урт бол эхний 30 секундийг ашиглана. 0–5 жишиг зураг; нэг зураг 64 MiB хүртэл.');
  if(/image-to-video|first-last-frame/.test(id))tips.push('Эхний зураг нь дүр, орчин, кадрыг өгнө. Дэмждэг бол төгсгөлийн зураг нь сүүлийн кадрыг чиглүүлнэ.');

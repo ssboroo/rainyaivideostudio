@@ -11,3 +11,11 @@
 Эх видеоны хэмжсэн хугацаа болон гаралтын хугацааг тусад нь тооцно. Жишээлбэл, Happy Wan 720p дээр 2 секундийн клипийг 5 секундээр сунгахад (2 + 5) × 0.10 = 0.70 ам.долларын суурь өртөгтэй. Prime дээр эх болон гаралтын секунд өөр үнэтэй. Сервер баримтад заасан тооцоо, бүртгэлийн бодит санал, идэвхтэй тарифын хамгийн өндөр дүнд одоогийн кредитийн бодлогыг хэрэглэнэ.
 
 [Happy Wan засвар](https://open.higgsfield.ai/models/alibaba/happy-wan/video-edit/api-reference) · [Сунгалт](https://open.higgsfield.ai/models/alibaba/happy-wan/video-extend/api-reference) · [Prime засвар](https://open.higgsfield.ai/models/alibaba/happy-wan-prime/video-edit/api-reference) · [Prime сунгалт](https://open.higgsfield.ai/models/alibaba/happy-wan-prime/video-extend/api-reference)
+
+## Жишиг зураг, видеогоор шинэ бүтээл гаргах
+
+«Жишиг зураг, видео» горимд дор хаяж нэг зураг эсвэл нэг клип оруулаад хүссэн үйл явдлаа тайлбарлана. Happy Wan болон Prime дээр 50 хүртэл зураг, 10 хүртэл клипийг хослуулж болно. «Жишиг видео нэмэх» дээр дарж клипүүдээ нэг нэгээр нь бэлтгэнэ. Studio-д клип бүр 1 секундээс багагүй, бүгд нийлээд 45 секундээс ихгүй байна. Гаралтын хугацааг 2–45 секундээр тусад нь сонгоно. Дууны файл нэмж оруулах горим идэвхгүй.
+
+Клип хасах эсвэл дараалал солиход үнийг дахин шалгана. Хоёр клипийн нийт урт 8 секунд, үүсгэх видео 5 секунд гэвэл Happy Wan 720p дээр (8 + 5) × 0.10 = 1.30 ам.долларын суурь өртөгтэй. Зөвхөн зурагтай Prime хүсэлтийн өмнөх тооцоо хэвээр.
+
+[Happy Wan жишиг](https://open.higgsfield.ai/models/alibaba/happy-wan/reference-to-video/api-reference) · [Prime жишиг](https://open.higgsfield.ai/models/alibaba/happy-wan-prime/reference-to-video/api-reference)
