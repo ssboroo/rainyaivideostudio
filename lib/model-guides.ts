@@ -2,13 +2,15 @@ import type { RavsModel } from './models.ts';
 import type { HfParameter } from './hf-model-specs.ts';
 
 export const parameterLabels: Record<string,string> = {
+ extension_mode:'Сунгах чиглэл',
  bitrate_mode:'Дүрсний өгөгдлийн хурд',dynamic_range:'Гэрэлтэлтийн хүрээ (4K)',prompt:'Бүтээлийн тайлбар',duration:'Видео үргэлжлэх хугацаа',resolution:'Гаралтын нягтаршил',aspect_ratio:'Кадрын харьцаа',image_url:'Эхний зураг',image_urls:'Жишиг зургууд',video_url:'Эх видео',video_urls:'Жишиг видеонууд',reference_urls:'Жишиг материалууд',first_frame_url:'Эхний кадр',start_image_url:'Эхлэх зураг',end_image_url:'Төгсгөлийн зураг',last_image_url:'Сүүлийн зураг',last_frame_url:'Сүүлийн кадр',generate_audio:'Дуу үүсгэх',sound:'Дуу үүсгэх',keep_original_sound:'Эх видеоны дууг хадгалах',preset_id:'Хэв маяг',fps:'Секундэд үзүүлэх кадр',negative_prompt:'Харагдах ёсгүй зүйл',camera_movement:'Камерын хөдөлгөөн',enhance_prompt:'Тайлбар сайжруулах',prompt_extend:'Тайлбар баяжуулах',enable_thinking:'Сэтгэх горим',seed:'Санамсаргүй утгын дугаар',quality:'Чанарын түвшин',batch_size:'Зургийн тоо',output_format:'Файлын төрөл',rendering_speed:'Үүсгэх хурд',multi_shots:'Олон хэсэгтэй видео',multi_prompt:'Хэсэг бүрийн тайлбар',aigc_watermark:'AI тэмдэглэгээ',audio_url:'Жишиг дууны холбоос',audio_urls:'Жишиг дуунууд',image_weight:'Жишиг зургийн нөлөө',cfg_scale:'Тайлбар дагах хүч',character_orientation:'Дүрийн чиглэл',elements:'Хадгалсан дүрийн ID жагсаалт',mode:'Ажиллах горим',shot_type:'Хэсэг төлөвлөх арга',style_id:'Хэв маягийн ID',style_strength:'Хэв маягийн нөлөө',custom_reference_id:'Хадгалсан жишгийн ID',custom_reference_strength:'Хадгалсан жишгийн нөлөө',colors:'Брэндийн өнгөнүүд',background_color:'Дэвсгэрийн өнгө',prompt_extend_mode:'Тайлбар баяжуулах арга',prompt_optimizer:'Тайлбар оновчлох',moderation:'Агуулга шалгах горим',file_url:'Файлын холбоос',link_url:'Материалын холбоос',tier:'Дүрийн төрөл',brief:'Дүрийн тайлбар',selection:'Гадаад төрхийн сонголтууд',item_image_urls:'Хувцас, хэрэгслийн жишиг зургууд',variation_index:'Хувилбарын дугаар',body_color:'Амьтны үндсэн өнгө',pinned_species:'Амьтны тогтмол төрөл',trait_variants:'Гадаад төрхийн нарийвчилсан хувилбарууд',
 };
 
 export function parameterLabel(name:string){return parameterLabels[name] || name.replaceAll('_',' ');}
-export function optionLabel(value:string){return ({TURBO:'Түргэн',DEFAULT:'Стандарт',QUALITY:'Чанартай',auto:'Автоматаар',adaptive:'Эх зурагт тааруулах',default:'Загварын үндсэн хэмжээ',on:'Асаах',off:'Унтраах',yes:'Хадгалах',no:'Хадгалахгүй',image:'Зургийн чиглэл',video:'Видеоны чиглэл',std:'Стандарт',pro:'Мэргэжлийн',low:'Бага',medium:'Дунд',high:'Өндөр',xhigh:'Маш өндөр',max:'Дээд',direct:'Шууд',agent:'Туслахтай',customize:'Өөрөө төлөвлөх',intelligent:'Автомат төлөвлөлт',dolly_in:'Камер ойртох',dolly_out:'Камер холдох',dolly_left:'Зүүн тийш шилжих',dolly_right:'Баруун тийш шилжих',jib_up:'Камер дээшлэх',jib_down:'Камер доошлох',static:'Хөдөлгөөнгүй камер',focus_shift:'Фокус шилжих',normal:'Энгийн дүр',freak:'Онцгой дүр',total:'Хэт онцгой дүр',insects:'Шавьж',frogs:'Мэлхий',cats:'Муур',dogs:'Нохой',capybaras:'Капибара',birds:'Шувуу'} as Record<string,string>)[value] || value;}
+export function optionLabel(value:string){return ({forward:'Төгсгөлд нэмэх',backward:'Эхэнд нэмэх',TURBO:'Түргэн',DEFAULT:'Стандарт',QUALITY:'Чанартай',auto:'Автоматаар',adaptive:'Эх зурагт тааруулах',default:'Загварын үндсэн хэмжээ',on:'Асаах',off:'Унтраах',yes:'Хадгалах',no:'Хадгалахгүй',image:'Зургийн чиглэл',video:'Видеоны чиглэл',std:'Стандарт',pro:'Мэргэжлийн',low:'Бага',medium:'Дунд',high:'Өндөр',xhigh:'Маш өндөр',max:'Дээд',direct:'Шууд',agent:'Туслахтай',customize:'Өөрөө төлөвлөх',intelligent:'Автомат төлөвлөлт',dolly_in:'Камер ойртох',dolly_out:'Камер холдох',dolly_left:'Зүүн тийш шилжих',dolly_right:'Баруун тийш шилжих',jib_up:'Камер дээшлэх',jib_down:'Камер доошлох',static:'Хөдөлгөөнгүй камер',focus_shift:'Фокус шилжих',normal:'Энгийн дүр',freak:'Онцгой дүр',total:'Хэт онцгой дүр',insects:'Шавьж',frogs:'Мэлхий',cats:'Муур',dogs:'Нохой',capybaras:'Капибара',birds:'Шувуу'} as Record<string,string>)[value] || value;}
 export function parameterHelp(field:HfParameter){
  const n=field.name;
+ if(n==='extension_mode')return 'Эхэнд эсвэл төгсгөлд нэмэх хэсгээ сонгоно. Зөвхөн шинэ хэсэг үүснэ.';
  if(/_urls?$/.test(n))return 'Нэвтрэх шаардлагагүй, шууд татаж болох файлын холбоос ашиглана.';
  if(n==='seed')return 'Ижил тохиргоотой туршилтыг харьцуулахад нэг дугаар хэрэглэ. Яг адил үр дүнг батлахгүй.';
  if(n==='negative_prompt')return 'Хүсэхгүй дүрслэлээ бич: бүдэг зураг, эвдэрсэн гар, илүүдэл бичиг гэх мэт.';
@@ -31,7 +33,7 @@ export function modelMode(m:RavsModel){
  if(/motion-control|motion-transfer/.test(id))return 'Хөдөлгөөн шилжүүлэх';
  if(/restyle/.test(id))return 'Видео хэв маяг өөрчлөх';
  if(/object-swap/.test(id))return 'Объект солих';
- if(id==="meta/muse-video-2.0/extend"||/video-extend/.test(id))return 'Видео үргэлжлүүлэх';
+ if(id==="meta/muse-video-2.0/extend"||/video-extend|video-extension/.test(id))return 'Видео үргэлжлүүлэх';
  if(id==="meta/muse-video-2.0/edit"||/video-edit/.test(id))return 'Видео засварлах';
  if(/first-last-frame/.test(id))return 'Эхний → сүүлийн кадр';
  if(/image-to-video/.test(id))return 'Зураг → Видео';
@@ -82,7 +84,7 @@ export function modelGuide(m:RavsModel){
  const examplePrompt=family==='qwen'&&/\/edit$/.test(id)?'Эх зургийн хүний нүүр, хувцас, биеийн байрлал, бүтээгдэхүүний шошгыг хэвээр хадгал. Зөвхөн арын дэвсгэрийг зөөлөн гэрэлтэй минимал студи болгон өөрчил. Илүүдэл бичиг нэмэхгүй.':notes.prompt;
  const mode=modelMode(m);
  const required=(m.parameters||[]).filter(f=>f.required).map(f=>parameterLabel(f.name));
- const input=id.endsWith("/reference-to-video")&&m.supportsVideo?"Жишиг зураг эсвэл видео бэлдэнэ.":id.startsWith("alibaba/happy-wan")&&id.endsWith("/video-edit")?"Эх видео бэлдэнэ. Хүсвэл жишиг зураг нэмж болно.":m.supportsVideo&&m.supportsImage?'Эх видео болон дүрийн зураг бэлд.':m.supportsVideo?'Эх видео бэлд.':m.supportsImage||m.supportsMultipleReferences?'Тод, чанартай жишиг зураг бэлд.':'Гол санаагаа тодорхой бич.';
+ const input=id.startsWith("sand/magi-2.5/video-")?"Эх клип болон засварын тайлбар бэлдэнэ.":id.endsWith("/reference-to-video")&&m.supportsVideo?"Жишиг зураг эсвэл видео бэлдэнэ.":id.startsWith("alibaba/happy-wan")&&id.endsWith("/video-edit")?"Эх видео бэлдэнэ. Хүсвэл жишиг зураг нэмж болно.":m.supportsVideo&&m.supportsImage?'Эх видео болон дүрийн зураг бэлд.':m.supportsVideo?'Эх видео бэлд.':m.supportsImage||m.supportsMultipleReferences?'Тод, чанартай жишиг зураг бэлд.':'Гол санаагаа тодорхой бич.';
  const tips=[notes.tip];
  if(id.startsWith("alibaba/happy-wan")&&id.endsWith("/video-edit"))tips.unshift("Эх клипийн уртыг хадгална. Эх ба гаралтын секундийг хоёуланг нь тооцно.");
  if(id.startsWith("alibaba/happy-wan")&&id.endsWith("/video-extend"))tips.unshift("Шинэ хэсгийг 2–45 секундээр сонгоно. Үнэд эх клипийн хугацаа бас орно.");
@@ -93,7 +95,10 @@ export function modelGuide(m:RavsModel){
  }
  if(id==="meta/muse-video-2.0/extend")tips.unshift("Эх клипийн харьцаа хадгалагдана. Зөвхөн үргэлжлэл нь гарна.");
  if(id==="meta/muse-video-2.0/edit")tips.unshift("Юуг хэвээр үлдээхээ бичээрэй. 20 хүртэл жишиг зураг нэмж болно.");
- if(id==="sand/magi-2/image-to-video")tips.unshift("Эхний кадрыг оруулна. Хүсвэл төгсгөлийн кадр нэмж хөдөлгөөнөө тайлбарлана.");
+ if(id==="sand/magi-2.5/video-edit")tips.unshift("Нэг эх клип сонгож, өөрчлөх болон хадгалах зүйлсээ бичнэ. Хугацаа, харьцааг эх клипээс авна.");
+ if(id==="sand/magi-2.5/video-extension")tips.unshift("Эхний клипийг сунгана. Дараагийн 9 хүртэлх клип жишиг болно. Зөвхөн шинэ хэсгийг татаж авна.");
+ if(id==="sand/magi-2.5/reference-to-video")tips.unshift("50 хүртэл зураг, 10 хүртэл клип хослуулна. Клипүүдийн нийлбэр 30 секундээс хэтрэхгүй.");
+ if(id==="sand/magi-2.5/image-to-video"||id==="sand/magi-2/image-to-video")tips.unshift("Эхний кадрыг оруулна. Хүсвэл төгсгөлийн кадр нэмж хөдөлгөөнөө тайлбарлана.");
  if(id==="sand/magi-2/reference-to-video")tips.unshift("10 хүртэл зураг, 5 хүртэл клип ашиглана. Клип бүр 2 секундээс багагүй, нийлээд 30 секундээс ихгүй байна.");
  if(id==="meta/muse-image-2.0/edit")tips.unshift("1–10 зураг оруулж, өөрчлөх болон хэвээр үлдээх хэсгүүдээ тодорхой бичээрэй.");
  if(id==="kling-video/v4.5-preview/image-to-video")tips.unshift("Эхний кадрыг заавал, төгсгөлийн кадрыг хүсвэл нэмж оруулна. Ноорог болон 1080p хувилбарыг тусад нь тооцно.");

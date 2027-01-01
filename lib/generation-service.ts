@@ -109,7 +109,7 @@ export function createGenerationService(deps: typeof defaults = defaults) {
     let generation: Generation;
     try {
       generation = await deps.reserveCredits(userId, cost, { externalRequestKey, modelSlug: target.slug, modelId: target.modelId, kind: target.kind,
-        prompt: typeof raw.prompt === "string" ? raw.prompt.trim().slice(0, (wanClip(model.modelId)||wanReference(model.modelId))?25000:model.modelId.startsWith("sand/magi-2/")?15000:6000) : "", input: input as Prisma.InputJsonValue, status: "PENDING", costCredits: cost });
+        prompt: typeof raw.prompt === "string" ? raw.prompt.trim().slice(0, (wanClip(model.modelId)||wanReference(model.modelId))?25000:model.modelId.startsWith("sand/magi-2.5/")?20000:model.modelId.startsWith("sand/magi-2/")?15000:6000) : "", input: input as Prisma.InputJsonValue, status: "PENDING", costCredits: cost });
     } catch (error) {
       if (typeof error === "object" && error && "code" in error && error.code === "P2002") { const replay = await existing(); if (replay) return replay; }
       if (error instanceof Error && error.message.includes("Credit")) throw new GenerationServiceError("Кредит хүрэлцэхгүй байна.", 402);

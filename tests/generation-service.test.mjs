@@ -377,3 +377,45 @@ test('video-only references omit empty image arrays and standard Wan accepts own
   }
  }finally{if(old===undefined)delete process.env.SESSION_SECRET;else process.env.SESSION_SECRET=old;}
 });
+
+test('MAGI-2.5 meters edits from the signed source and extensions from the new segment, with fresh account estimates',async()=>{
+ const {issueClipProof}=await tsImport('../lib/clip-proof.ts',{parentURL:import.meta.url});
+ const {issueImageProof}=await tsImport('../lib/image-upload-proof.ts',{parentURL:import.meta.url});
+ const old=process.env.SESSION_SECRET;process.env.SESSION_SECRET='testing-secret-0123456789-hmac-security-key';
+ try{
+  for(const [mode,length,seconds] of [['video-edit',2,4],['video-edit',4.24,5],['video-extension',19,6],['reference-to-video',19,6]]){
+   const {service,deps,rows,calls}=fixture();
+   const urls=['https://cdn.example.org/source.mp4','https://cdn.example.org/guide.mp4'];
+   const imageUrl='https://cdn.example.org/guide.jpg';
+   const videoUrls=mode==='video-edit'?urls.slice(0,1):urls;
+   const raw={modelSlug:'sand-magi-2-5-'+mode,prompt:'sky',videoUrls,imageUrl,
+    imageProofs:[issueImageProof('user-a',imageUrl)],clipToken:videoUrls.map((url,i)=>issueClipProof('user-a',url,i?10:length)),
+    ...(mode!=='video-edit'?{duration:6}:{}),...(mode==='video-extension'?{modelOptions:{extension_mode:'backward'}}:{})};
+   const options={idempotencyKey:'magi-25-price',maxCredits:3000};
+   let usd='0.10',quoted,n=0;
+   deps.estimateMagi=async(id,input)=>{n++;quoted=input;return {usd,discount:{usd:'0.16'}};};
+   for(const bad of [{clipToken:[]},{clipToken:raw.clipToken.with(0,issueClipProof('user-b',urls[0],length))},
+     {clipToken:raw.clipToken.with(0,issueClipProof('user-a',urls[0],1.99))},
+     {imageProofs:[issueImageProof('user-b',imageUrl)]}])
+    await assert.rejects(service.create('user-a',{...raw,...bad},options));
+   if(mode!=='video-edit')await assert.rejects(service.create('user-a',{...raw,clipToken:raw.clipToken.with(1,issueClipProof('user-a',urls[1],12))},options));
+   assert.equal(n,0);
+   usd='';await assert.rejects(service.create('user-a',raw,options),{status:422});
+   usd='0.80';await assert.rejects(service.create('user-a',raw,{...options,maxCredits:250}),{status:409});
+   assert.equal(calls.reserves,0);
+   usd='0.10';await service.create('user-a',raw,options);
+   assert.equal(rows[0].costCredits,Math.ceil(.04*seconds*3900*1.9/(100000/12000)));
+   assert.deepEqual(quoted,rows[0].input);assert.equal(quoted.imageProofs,undefined);
+   assert.equal(quoted.clipToken,undefined);assert.deepEqual(quoted.video_urls,videoUrls);
+   assert.equal((await service.create('user-a',raw,options)).reused,true);
+   assert.equal(calls.reserves,1);assert.equal(calls.submits,1);assert.equal(n,3);
+  }
+ }finally{if(old===undefined)delete process.env.SESSION_SECRET;else process.env.SESSION_SECRET=old;}
+});
+test('MAGI-2.5 text always quotes the final account USD without subtracting savings twice',async()=>{
+ const {service,deps,rows}=fixture();
+ deps.estimateMagi=async()=>({usd:'0.40',discount:{usd:'0.20'}});
+ await service.create('user-a',{modelSlug:'sand-magi-2-5-text-to-video',prompt:'sky',accountQuote:false},
+  {idempotencyKey:'magi-25-text',maxCredits:1000});
+ assert.equal(rows[0].costCredits,Math.ceil(.4*3900*1.9/(100000/12000)));
+});

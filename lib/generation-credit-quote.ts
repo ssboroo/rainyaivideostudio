@@ -1,7 +1,7 @@
 import {liveProviderCostUsd} from "./higgsfield-live-feed.ts";
 import {ownsImageUpload} from "./image-upload-proof";
 import {wanClipPrice} from "./wan-clip-price.ts";
-import {referenceLimits,needsWanEstimate,wanReference,magiModel,needsMuseEstimate,museReference,seedClip,type RavsModel} from "./models.ts";
+import {magi25,magiSource,referenceLimits,needsWanEstimate,wanReference,magiModel,needsMuseEstimate,museReference,seedClip,type RavsModel} from "./models.ts";
 import {estimateCredits} from "./model-credit-estimate.ts";
 import {readClipProof} from "./clip-proof.ts";
 import {creditsForUsd,PricingUnavailableError} from "./api-pricing.ts";
@@ -72,14 +72,22 @@ export async function quoteMuse(userId:string|null,model:RavsModel,input:Record<
 }
 
 export async function quoteMagi(userId:string|null,model:RavsModel,input:Record<string,unknown>,raw:Record<string,unknown>,
- estimate:(id:string,input:Record<string,unknown>)=>Promise<Record<string,unknown>>):Promise<{credits:number;verifiedSourceSeconds?:number}>{
+ estimate:(id:string,input:Record<string,unknown>)=>Promise<Record<string,unknown>>):Promise<{credits:number;verifiedSourceSeconds?:number;billableSeconds?:number}>{
  if(!userId||!model.apiVerified||!magiModel(model.modelId))throw new PricingUnavailableError("Нэвтэрч загвараа шалгана уу.");
  const proofs=raw.imageProofs;
  const seconds=input.video_urls!==undefined?verifiedReferences(userId,model.modelId,input,raw.clipToken):undefined;
- const images=model.modelId.endsWith("/reference-to-video")?input.image_urls:[input.image_url,input.end_image_url].filter(Boolean);
- if(!model.modelId.endsWith("/text-to-video")&&!(seconds!==undefined&&images===undefined)&&(!Array.isArray(images)||!images.length||images.length>10||
+ const images=referenceLimits(model.modelId)?input.image_urls:[input.image_url,input.end_image_url].filter(Boolean);
+ if(!model.modelId.endsWith("/text-to-video")&&!(seconds!==undefined&&images===undefined)&&(!Array.isArray(images)||!images.length||images.length>(model.maxReferences??0)||
    !Array.isArray(proofs)||proofs.length!==images.length||images.some((url,i)=>!ownsImageUpload(userId,url,proofs[i]))))
   throw new PricingUnavailableError("Өөрийн жишиг зургийг дахин байршуулна уу.");
+ if(magi25(model.modelId)){
+  if(magiSource(model.modelId)&&seconds===undefined)throw new PricingUnavailableError("Эх клип шаардлагатай.");
+  const billed=model.modelId.endsWith("/video-edit")?Math.max(4,Math.ceil(seconds??0)):Number(input.duration);
+  if(!Number.isInteger(billed)||billed<4||billed>30)throw new PricingUnavailableError("Тооцох хугацаа буруу байна.");
+  // The account quote already includes any promotion. Never subtract discount.usd again.
+  const credits=await accountCredits(model.modelId,input,estimate,seconds,{output:billed,usd:billed*.04});
+  return {credits,verifiedSourceSeconds:seconds,billableSeconds:billed};
+ }
  return {credits:await accountCredits(model.modelId,input,estimate,seconds),verifiedSourceSeconds:seconds};
 }
 export async function quoteWanClip(userId:string|null,model:RavsModel,input:Record<string,unknown>,raw:Record<string,unknown>,

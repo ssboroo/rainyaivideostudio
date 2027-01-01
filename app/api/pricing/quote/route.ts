@@ -34,6 +34,7 @@ export async function POST(request:Request){
    refreshAfterMs,modelSlug:model.slug,credits:quote.credits,pricingStatus:"confirmed",catalogRevision:liveCatalogStatus().revision,
    resolution:input.resolution||null,durationSeconds:input.duration===-1?quote.verifiedSourceSeconds:input.duration??quote.verifiedSourceSeconds??null,
    sourceSeconds:quote.verifiedSourceSeconds??null,
+   billableSeconds:"billableSeconds" in quote?quote.billableSeconds:undefined,
    disclaimer:"Энэ нь одоогийн API-т суурилсан үнийн тооцоо. Үүсгэх товч дарахад сервер дахин шалгаж, зөвшөөрсөн кредитээс хэтрүүлэхгүй.",
   },{headers});
  }catch(error){
