@@ -24,7 +24,8 @@ export async function estimateWanClip(id:string,input:HfJson){
  return hfFetch("/estimate/"+id,{method:"POST",body:JSON.stringify(input)});
 }
 export async function estimateMagi(modelId:string,input:HfJson){
- if(!["sand/magi-2/text-to-video","sand/magi-2/image-to-video","sand/magi-2/reference-to-video"].includes(modelId))
+ if(!["sand/magi-2.5/text-to-video","sand/magi-2.5/image-to-video","sand/magi-2.5/reference-to-video",
+      "sand/magi-2.5/video-edit","sand/magi-2.5/video-extension","sand/magi-2/text-to-video","sand/magi-2/image-to-video","sand/magi-2/reference-to-video"].includes(modelId))
   throw new Error("Загвар буруу байна.");
  return hfFetch("/estimate/"+modelId,{method:"POST",body:JSON.stringify(input)});
 }

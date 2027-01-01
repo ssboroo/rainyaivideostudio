@@ -31,7 +31,7 @@ export function modelMode(m:RavsModel){
  if(/motion-control|motion-transfer/.test(id))return 'Хөдөлгөөн шилжүүлэх';
  if(/restyle/.test(id))return 'Видео хэв маяг өөрчлөх';
  if(/object-swap/.test(id))return 'Объект солих';
- if(id==="meta/muse-video-2.0/extend"||/video-extend/.test(id))return 'Видео үргэлжлүүлэх';
+ if(id==="meta/muse-video-2.0/extend"||/video-extend|video-extension/.test(id))return 'Видео үргэлжлүүлэх';
  if(id==="meta/muse-video-2.0/edit"||/video-edit/.test(id))return 'Видео засварлах';
  if(/first-last-frame/.test(id))return 'Эхний → сүүлийн кадр';
  if(/image-to-video/.test(id))return 'Зураг → Видео';
@@ -82,7 +82,7 @@ export function modelGuide(m:RavsModel){
  const examplePrompt=family==='qwen'&&/\/edit$/.test(id)?'Эх зургийн хүний нүүр, хувцас, биеийн байрлал, бүтээгдэхүүний шошгыг хэвээр хадгал. Зөвхөн арын дэвсгэрийг зөөлөн гэрэлтэй минимал студи болгон өөрчил. Илүүдэл бичиг нэмэхгүй.':notes.prompt;
  const mode=modelMode(m);
  const required=(m.parameters||[]).filter(f=>f.required).map(f=>parameterLabel(f.name));
- const input=id.endsWith("/reference-to-video")&&m.supportsVideo?"Жишиг зураг эсвэл видео бэлдэнэ.":id.startsWith("alibaba/happy-wan")&&id.endsWith("/video-edit")?"Эх видео бэлдэнэ. Хүсвэл жишиг зураг нэмж болно.":m.supportsVideo&&m.supportsImage?'Эх видео болон дүрийн зураг бэлд.':m.supportsVideo?'Эх видео бэлд.':m.supportsImage||m.supportsMultipleReferences?'Тод, чанартай жишиг зураг бэлд.':'Гол санаагаа тодорхой бич.';
+ const input=id.startsWith("sand/magi-2.5/video-")?"Эх клип болон засварын тайлбар бэлдэнэ.":id.endsWith("/reference-to-video")&&m.supportsVideo?"Жишиг зураг эсвэл видео бэлдэнэ.":id.startsWith("alibaba/happy-wan")&&id.endsWith("/video-edit")?"Эх видео бэлдэнэ. Хүсвэл жишиг зураг нэмж болно.":m.supportsVideo&&m.supportsImage?'Эх видео болон дүрийн зураг бэлд.':m.supportsVideo?'Эх видео бэлд.':m.supportsImage||m.supportsMultipleReferences?'Тод, чанартай жишиг зураг бэлд.':'Гол санаагаа тодорхой бич.';
  const tips=[notes.tip];
  if(id.startsWith("alibaba/happy-wan")&&id.endsWith("/video-edit"))tips.unshift("Эх клипийн уртыг хадгална. Эх ба гаралтын секундийг хоёуланг нь тооцно.");
  if(id.startsWith("alibaba/happy-wan")&&id.endsWith("/video-extend"))tips.unshift("Шинэ хэсгийг 2–45 секундээр сонгоно. Үнэд эх клипийн хугацаа бас орно.");
@@ -93,7 +93,10 @@ export function modelGuide(m:RavsModel){
  }
  if(id==="meta/muse-video-2.0/extend")tips.unshift("Эх клипийн харьцаа хадгалагдана. Зөвхөн үргэлжлэл нь гарна.");
  if(id==="meta/muse-video-2.0/edit")tips.unshift("Юуг хэвээр үлдээхээ бичээрэй. 20 хүртэл жишиг зураг нэмж болно.");
- if(id==="sand/magi-2/image-to-video")tips.unshift("Эхний кадрыг оруулна. Хүсвэл төгсгөлийн кадр нэмж хөдөлгөөнөө тайлбарлана.");
+ if(id==="sand/magi-2.5/video-edit")tips.unshift("Нэг эх клип сонгож, өөрчлөх болон хадгалах зүйлсээ бичнэ. Хугацаа, харьцааг эх клипээс авна.");
+ if(id==="sand/magi-2.5/video-extension")tips.unshift("Эхний клипийг сунгана. Дараагийн 9 хүртэлх клип жишиг болно. Зөвхөн шинэ хэсгийг татаж авна.");
+ if(id==="sand/magi-2.5/reference-to-video")tips.unshift("50 хүртэл зураг, 10 хүртэл клип хослуулна. Клипүүдийн нийлбэр 30 секундээс хэтрэхгүй.");
+ if(id==="sand/magi-2.5/image-to-video"||id==="sand/magi-2/image-to-video")tips.unshift("Эхний кадрыг оруулна. Хүсвэл төгсгөлийн кадр нэмж хөдөлгөөнөө тайлбарлана.");
  if(id==="sand/magi-2/reference-to-video")tips.unshift("10 хүртэл зураг, 5 хүртэл клип ашиглана. Клип бүр 2 секундээс багагүй, нийлээд 30 секундээс ихгүй байна.");
  if(id==="meta/muse-image-2.0/edit")tips.unshift("1–10 зураг оруулж, өөрчлөх болон хэвээр үлдээх хэсгүүдээ тодорхой бичээрэй.");
  if(id==="kling-video/v4.5-preview/image-to-video")tips.unshift("Эхний кадрыг заавал, төгсгөлийн кадрыг хүсвэл нэмж оруулна. Ноорог болон 1080p хувилбарыг тусад нь тооцно.");

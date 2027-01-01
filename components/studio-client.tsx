@@ -36,7 +36,7 @@ import { modelFamilyName, modelVariantLabel } from "@/lib/model-families";
 import { ModelExamples } from "@/components/model-examples";
 import {KlingFinalize} from "./kling-finalize";
 import {quoteDeadline} from "@/lib/quote-window";
-import {wanClip,wanReference,referenceLimits,magiModel,museReference,museClip,seedClip} from "@/lib/models";
+import {magi25,magiSource,wanClip,wanReference,referenceLimits,magiModel,museReference,museClip,seedClip} from "@/lib/models";
 import { YouTubeGenjutsuSource } from "@/components/youtube-genjutsu-source";
 import { EconomyModelChoices } from "@/components/economy-model-choices";
 import { buildProviderInput, getModel, models, type ModelKind, type RavsModel } from "@/lib/models";
@@ -136,14 +136,20 @@ export function StudioClient() {
   const [clipRevision,setClipRevision]=useState(0);
   const totalSeconds=clips.reduce((sum,c)=>sum+c.seconds,0);
   const referenceMode=referenceLimits(model.modelId);
-  const multi=!!referenceMode&&useReferenceVideo;
+  const isMagi25=magi25(model.modelId);
+  const sourceRequired=magiSource(model.modelId);
+  const magiEdit=sourceRequired&&model.modelId.endsWith("/video-edit");
+  const extending=sourceRequired&&!magiEdit;
+  const direction=modelOptions.extension_mode==="backward"?"backward":"forward";
+  const providerOptions=extending?{...modelOptions,extension_mode:direction}:modelOptions;
+  const multi=!!referenceMode&&(sourceRequired||useReferenceVideo);
   const wanRefs=wanReference(model.modelId);
   const wanPrice=wanRefs&&(multi||model.modelId==="alibaba/happy-wan/reference-to-video");
   const museSource=museClip(model.modelId)||(museReference(model.modelId)&&multi);
   const magi=magiModel(model.modelId);
   const wan=wanClip(model.modelId);
   const wanEdit=wan&&model.modelId.endsWith("/video-edit");
-  const outputDuration=wanEdit?-1:duration;
+  const outputDuration=magiEdit?undefined:wanEdit?-1:duration;
   const explicitQuote=museSource||magi||wan||wanPrice;
   const [imageProofs,setImageProofs]=useState<Record<string,string>>({});
   const mediaFields=magi||wan||wanPrice?{accountQuote:true,imageProofs:[imageUrl,...refs].filter(Boolean).map(url=>imageProofs[url])}:{};
@@ -161,7 +167,7 @@ export function StudioClient() {
   // The price shown to the customer must be computed by the SAME backend code
   // that reserves credits, using the SAME complete model input.
   const quoteInput={modelSlug:selected,prompt,duration:outputDuration,resolution,aspectRatio:aspect,
-    generateAudio:audio,imageUrl,...clipFields,...mediaFields,referenceUrls:refs,presetId,modelOptions};
+    generateAudio:audio,imageUrl,...clipFields,...mediaFields,referenceUrls:refs,presetId,modelOptions:providerOptions};
   const quoteKey=JSON.stringify(quoteInput);
   const [confirmedQuote,setConfirmedQuote]=useState<{key:string;credits:number;error:string;deadline?:number}|null>(null);
   const [priceRequest,requestPrice]=useState<{key:string}|null>(null);
@@ -345,6 +351,12 @@ export function StudioClient() {
     if(kind==="video"&&file.type!=="video/mp4")throw new Error("MP4 видео оруулна уу.");
     setUploading(true);
     try {
+    if(isMagi25&&lastFrame){
+      const frame=await createImageBitmap(file);
+      const valid=[frame.width,frame.height].every(size=>size>=16&&size<=10000);
+      frame.close();
+      if(!valid)throw new Error("Кадрын өргөн, өндөр тус бүр 16–10,000 пиксел байна.");
+    }
     setMessage("Жишиг файл байршуулж байна…");
     if (file.size > 200 * 1024 * 1024) throw new Error("Файл 200MB-аас бага байна.");
     const signed = await fetch("/api/uploads/sign", {
@@ -394,7 +406,7 @@ export function StudioClient() {
     setBusy(true);
     setMessage("");
     try {
-      const input = { modelSlug: selected, prompt, duration:outputDuration, resolution, aspectRatio: aspect, generateAudio: audio, imageUrl, ...clipFields, ...mediaFields, referenceUrls: refs, presetId, modelOptions };
+      const input = { modelSlug: selected, prompt, duration:outputDuration, resolution, aspectRatio: aspect, generateAudio: audio, imageUrl, ...clipFields, ...mediaFields, referenceUrls: refs, presetId, modelOptions:providerOptions };
       let storage: Storage | undefined;
       try { storage = window.sessionStorage; } catch { /* In-memory retry ID remains available. */ }
       attempt.current = await generationAttempt(user.id, JSON.stringify(input), attempt.current, storage);
@@ -623,23 +635,23 @@ export function StudioClient() {
               </div>
 
               {referenceMode&&<div className="serviceState">
-                <label><input type="checkbox" checked={useReferenceVideo} disabled={uploading||busy}
+                {!sourceRequired&&<label><input type="checkbox" checked={useReferenceVideo} disabled={uploading||busy}
                   onChange={event=>{
                     setReferenceVideo(event.target.checked);setClips([]);setVideoUrl("");setClipSeconds(null);setClipToken("");
                     requestPrice(null);setConfirmedQuote(null);
-                  }}/> Жишиг видео нэмэх</label>
-                <p>{referenceMode.count} хүртэл клипийг дангаар нь эсвэл {model.maxReferences} хүртэл зурагтай хослуулж болно. {museReference(model.modelId)&&"Тайлбартаа @Video1, @Image1 гэж заагаарай."}</p>
+                  }}/> Жишиг видео нэмэх</label>}
+                {sourceRequired?<p>{magiEdit?"Нэг эх клип сонгоно.":"Эхний клипийг сунгана. Дараагийн 9 хүртэлх клипийг жишиг болгон ашиглана."} Хүсвэл 50 хүртэл зураг нэмнэ.</p>:<p>{referenceMode.count} хүртэл клипийг дангаар нь эсвэл {model.maxReferences} хүртэл зурагтай хослуулж болно. {museReference(model.modelId)&&"Тайлбартаа @Video1, @Image1 гэж заагаарай."}</p>}
                 {multi&&<>
                   <p role="status">{clips.length}/{referenceMode.count} клип · {Number(totalSeconds.toFixed(3))}/{referenceMode.total} сек · Клип бүр {referenceMode.min} секундээс багагүй байна.</p>
                   {clips.map((clip,i)=><div key={clip.url} style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
                     <video src={clip.url} controls playsInline preload="metadata" width={112} aria-label={`Жишиг видео ${i+1}`}/>
-                    <span>@Video{i+1} · {clip.seconds} сек</span>
+                    <span>{sourceRequired&&i===0?"Эх клип":`@Video${i+1}`} · {clip.seconds} сек</span>
                     {i>0&&<button type="button" className="ghost" disabled={busy||uploading} onClick={()=>{
                       const next=[...clips];[next[i-1],next[i]]=[next[i],next[i-1]];updateClips(next);
                     }}>Урагшлуулах</button>}
                     <button type="button" className="ghost" disabled={busy||uploading} onClick={()=>updateClips(clips.filter((_,j)=>i!==j))}>Хасах</button>
                   </div>)}
-                  {(clips.length>=referenceMode.count||remaining<referenceMode.min)&&<p>Нэмэхийн тулд нэг клип хасна уу.</p>}
+                  {!magiEdit&&(clips.length>=referenceMode.count||remaining<referenceMode.min)&&<p>Нэмэхийн тулд нэг клип хасна уу.</p>}
                 </>}
               </div>}
               {wanPrice&&<div className="serviceState">
@@ -656,10 +668,20 @@ export function StudioClient() {
                   onClick={()=>{setConfirmedQuote(null);requestPrice({key:quoteKey});}}>Happy Wan · Үнэ шалгах</button>
               </div>}
               {magi&&<div className="serviceState">
-                <p>{lastFrame?"Эхний зураг заавал, сүүлийн кадр сонголтоор.":model.supportsImage?"Жишиг зураг эсвэл клип сонгоно уу.":"Үүсгэх видеогоо тайлбарлана уу."} 1080p · 4–30 секунд.</p>
+                {extending&&<>
+                  <label>Шинэ хэсгийн байрлал
+                    <select value={direction} disabled={busy} onChange={e=>setModelOptions(o=>({...o,extension_mode:e.target.value}))}>
+                      <option value="forward">Төгсгөлд үргэлжлүүлэх</option>
+                      <option value="backward">Эхэнд нэмэх</option>
+                    </select>
+                  </label>
+                  <p>Зөвхөн {duration} секундийн шинэ хэсгийг үүсгэж, тэр хугацаагаар төлбөр тооцно. {direction==="backward"?"Эх видеоны өмнө залгана.":"Эх видеоны дараа залгана."}</p>
+                </>}
+                {magiEdit&&<p>Эх клипийн хугацаа, харьцааг хадгална. {clips.length>0&&<b>Төлбөр тооцох хугацаа {Math.max(4,Math.ceil(totalSeconds))} сек</b>}</p>}
+                {!sourceRequired&&<p>{lastFrame?"Эхний зураг заавал, сүүлийн кадр сонголтоор.":model.supportsImage?"Жишиг зураг эсвэл клип сонгоно уу.":"Үүсгэх видеогоо тайлбарлана уу."} 1080p · 4–30 секунд.</p>}
                 <p>Үнэ шалгахад тайлбар болон сонгосон файлын холбоосыг Higgsfield-д илгээнэ. Кредит суутгахгүй.</p>
                 <button type="button" className="ytClipToGenjutsu" disabled={clipPending||uploading||busy||!!inputError}
-                  onClick={()=>{setConfirmedQuote(null);requestPrice({key:quoteKey});}}>MAGI-2 · Үнэ шалгах</button>
+                  onClick={()=>{setConfirmedQuote(null);requestPrice({key:quoteKey});}}>{isMagi25?"MAGI-2.5":"MAGI-2"} · Үнэ шалгах</button>
               </div>}
               {museSource&&<div className="serviceState">
                 <p>{referenceMode?"Жишиг видеоны хөдөлгөөнөөс юуг ашиглахаа бичээрэй.":model.modelId.endsWith("/extend")?"Харьцаа эх видеотой адил байна. Зөвхөн шинэ хэсэг гарна.":"Эх видеоны өөрчлөх хэсгийг тайлбарлана уу."} 4–30 секундийн клип, 20 хүртэл жишиг зураг ашиглана.</p>
@@ -669,7 +691,7 @@ export function StudioClient() {
               </div>}
               {seedSource&&<p className="serviceState">{model.modelId.endsWith("/video-edit")?"Эх клипийн секундийг дээш тоймлож үнэ тооцно.":"Зөвхөн нэмж сунгасан секундээр үнэ тооцно."} 4–30 секундийн эх клип бэлтгэнэ үү.</p>}
               {clipGenjutsu && model.apiVerified && (!multi||(referenceMode&&clips.length<referenceMode.count&&remaining>=referenceMode.min)) &&(
-                <YouTubeGenjutsuSource key={selected+":"+clipRevision} wan={wan||wanRefs} magi={magi} seedance={seedSource} muse={museSource}
+                <YouTubeGenjutsuSource key={selected+":"+clipRevision} wan={wan||wanRefs} magi={magi} magi25={isMagi25} seedance={seedSource} muse={museSource}
                   minSeconds={referenceMode?.min??(wan||model.slug==="genjutsu-motion"?1:4)} maxSeconds={multi?remaining:wan?45:30}
                   onPrepared={(url,seconds,proof)=>{
                     if(multi){
@@ -696,12 +718,12 @@ export function StudioClient() {
               )}
 
               {apiNotReady&&<p className="serviceState" role="status">{model.name} одоогоор баталгаажсан API холболтгүй тул үүсгэлт хаалттай. Кредит зарцуулахгүй. {model.group==="Genjutsu"&&<Link href="/studio?model=genjutsu-motion">Genjutsu Motion Transfer сонгох →</Link>}</p>}
-              <details className="modelExtraSettings"><summary>Нэмэлт тохиргоо</summary><div className="modelApiFields">{(model.parameters||[]).filter(f=>!(lastFrame&&f.name==="end_image_url")&&(f.name!=="dynamic_range"||resolution==="4k")&&!["prompt","duration","resolution","aspect_ratio","image_url","video_url","image_urls","video_urls","reference_urls","first_frame_url","start_image_url","generate_audio","sound","keep_original_sound","preset_id"].includes(f.name)).map(f=><label key={f.name}><span>{parameterLabel(f.name)}{f.required?" *":""}</span><small>{parameterHelp(f)}</small>{f.options?<select value={String(modelOptions[f.name]??f.default??"")} onChange={e=>setModelOptions(o=>({...o,[f.name]:e.target.value===""?undefined:/integer|number/.test(f.type)?Number(e.target.value):e.target.value}))}>{f.default===undefined&&<option value="">Үндсэн горим</option>}{f.options.map(v=><option value={v} key={v}>{optionLabel(v)}</option>)}</select>:f.type.includes("boolean")?<input type="checkbox" checked={Boolean(modelOptions[f.name]??f.default)} onChange={e=>setModelOptions(o=>({...o,[f.name]:e.target.checked}))}/>:f.type.includes("array")||f.type.includes("object")?<textarea placeholder={f.type.includes("object")?"{}":"[]"} aria-label={parameterLabel(f.name)} onChange={e=>{try{const value=JSON.parse(e.target.value||"null");setModelOptions(o=>({...o,[f.name]:value}));}catch{setModelOptions(o=>({...o,[f.name]:e.target.value}));}}}/>:<input type={/integer|number/.test(f.type)?"number":"text"} min={f.minimum} max={f.maximum} maxLength={f.maxLength} value={String(modelOptions[f.name]??f.default??"")} onChange={e=>setModelOptions(o=>({...o,[f.name]:e.target.value===""?undefined:/integer|number/.test(f.type)?Number(e.target.value):e.target.value}))}/>}</label> )}</div></details>
+              <details className="modelExtraSettings"><summary>Нэмэлт тохиргоо</summary><div className="modelApiFields">{(model.parameters||[]).filter(f=>!(extending&&f.name==="extension_mode")&&!(lastFrame&&f.name==="end_image_url")&&(f.name!=="dynamic_range"||resolution==="4k")&&!["prompt","duration","resolution","aspect_ratio","image_url","video_url","image_urls","video_urls","reference_urls","first_frame_url","start_image_url","generate_audio","sound","keep_original_sound","preset_id"].includes(f.name)).map(f=><label key={f.name}><span>{parameterLabel(f.name)}{f.required?" *":""}</span><small>{parameterHelp(f)}</small>{f.options?<select value={String(modelOptions[f.name]??f.default??"")} onChange={e=>setModelOptions(o=>({...o,[f.name]:e.target.value===""?undefined:/integer|number/.test(f.type)?Number(e.target.value):e.target.value}))}>{f.default===undefined&&<option value="">Үндсэн горим</option>}{f.options.map(v=><option value={v} key={v}>{optionLabel(v)}</option>)}</select>:f.type.includes("boolean")?<input type="checkbox" checked={Boolean(modelOptions[f.name]??f.default)} onChange={e=>setModelOptions(o=>({...o,[f.name]:e.target.checked}))}/>:f.type.includes("array")||f.type.includes("object")?<textarea placeholder={f.type.includes("object")?"{}":"[]"} aria-label={parameterLabel(f.name)} onChange={e=>{try{const value=JSON.parse(e.target.value||"null");setModelOptions(o=>({...o,[f.name]:value}));}catch{setModelOptions(o=>({...o,[f.name]:e.target.value}));}}}/>:<input type={/integer|number/.test(f.type)?"number":"text"} min={f.minimum} max={f.maximum} maxLength={f.maxLength} value={String(modelOptions[f.name]??f.default??"")} onChange={e=>setModelOptions(o=>({...o,[f.name]:e.target.value===""?undefined:/integer|number/.test(f.type)?Number(e.target.value):e.target.value}))}/>}</label> )}</div></details>
               <div className="composerBottom">
                 <div className="inlineSettings" id="studio-settings">
                   {model.minDuration && model.maxDuration && (
                     <label>
-                      <span>{wan?"Нэмэх хугацаа":"Хугацаа"}</span>
+                      <span>{wan||extending?"Нэмэх хугацаа":"Хугацаа"}</span>
                       <select value={duration} onChange={(event) => setDuration(Number(event.target.value))}>
                         {(model.durationOptions||Array.from({ length: model.maxDuration - model.minDuration + 1 }, (_, index) => model.minDuration! + index))
                           .map((value) => <option value={value} key={value}>{value} сек</option>)}
@@ -751,7 +773,7 @@ export function StudioClient() {
 
             <ModelGuide model={model} compact/>
             <section className="modelInfoStrip">
-              <div><small>ОРОЛТ</small><b>{referenceMode?(magi?"Зураг эсвэл видео":"Зураг эсвэл видео + тайлбар"):<>{model.supportsVideo ? "Видео + " : ""}{model.supportsImage || model.supportsMultipleReferences ? "Зураг + " : ""}Тайлбар</>}</b></div>
+              <div><small>ОРОЛТ</small><b>{sourceRequired?"Эх клип + тайлбар":referenceMode?(magi?"Зураг эсвэл видео":"Зураг эсвэл видео + тайлбар"):<>{model.supportsVideo ? "Видео + " : ""}{model.supportsImage || model.supportsMultipleReferences ? "Зураг + " : ""}Тайлбар</>}</b></div>
               <div><small>ГАРАЛТ</small><b>{model.kind === "image" ? "Зураг" : "Видео"}</b></div>
               <div><small>ХЭМЖЭЭ</small><b>{resolutionLabel(model)}</b></div>
               <div><small>БҮТЭЭЛҮҮД</small><b>Хувийн түүх</b></div>

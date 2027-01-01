@@ -205,19 +205,26 @@ const existingModels: RavsModel[] = [
 const imageLimits:Readonly<Record<string,number>>={
  "meta/muse-image-2.0/edit":10,
  "sand/magi-2/reference-to-video":10,
+ "sand/magi-2.5/reference-to-video":50,
+ "sand/magi-2.5/video-edit":50,
+ "sand/magi-2.5/video-extension":50,
  "meta/muse-video-2.0/reference-to-video":20,
  "alibaba/happy-wan-prime/reference-to-video":50,
  "alibaba/happy-wan/reference-to-video":50,
 };
 export const wanClip=(id:string)=>/^alibaba\/happy-wan(-prime)?\/video-(edit|extend)$/.test(id);
-export const magiModel=(id:string)=>/^sand\/magi-2\/(text|image|reference)-to-video$/.test(id);
+export const magi25=(id:string)=>/^sand\/magi-2\.5\/((text|image|reference)-to-video|video-edit|video-extension)$/.test(id);
+export const magiSource=(id:string)=>magi25(id)&&id.includes("/video-");
+export const magiModel=(id:string)=>magi25(id)||/^sand\/magi-2\/(text|image|reference)-to-video$/.test(id);
 export const magiEstimate=(id:string,requested:unknown)=>magiModel(id)&&(id!=="sand/magi-2/text-to-video"||requested===true);
-const framePair=(id:string)=>id==="sand/magi-2/image-to-video"||id==="kling-video/v4.5-preview/image-to-video"||/^bytedance\/seedance-2\.6\/(flash\/)?image-to-video$/.test(id);
+const framePair=(id:string)=>id==="sand/magi-2.5/image-to-video"||id==="sand/magi-2/image-to-video"||id==="kling-video/v4.5-preview/image-to-video"||/^bytedance\/seedance-2\.6\/(flash\/)?image-to-video$/.test(id);
 export const museReference=(id:string)=>id==="meta/muse-video-2.0/reference-to-video";
 export const wanReference=(id:string)=>id==="alibaba/happy-wan/reference-to-video"||id==="alibaba/happy-wan-prime/reference-to-video";
 export const needsWanEstimate=(id:string,input:Record<string,unknown>)=>
  wanClip(id)||id==="alibaba/happy-wan/reference-to-video"||(wanReference(id)&&input.video_urls!==undefined);
 export const referenceLimits=(id:string)=>wanReference(id)?{count:10,min:1,total:45 as const}:
+ id==="sand/magi-2.5/video-edit"?{count:1,min:2,total:30 as const}:
+ id==="sand/magi-2.5/video-extension"||id==="sand/magi-2.5/reference-to-video"?{count:10,min:2,total:30 as const}:
  id==="sand/magi-2/reference-to-video"?{count:5,min:2,total:30 as const}:
  museReference(id)?{count:5,min:4,total:30 as const}:null;
 export const museClip=(id:string)=>id==="meta/muse-video-2.0/edit"||id==="meta/muse-video-2.0/extend";
@@ -248,7 +255,7 @@ function enrichModel(model:RavsModel):RavsModel {
 export const models:RavsModel[]=[...existingModels.map(m=>({...m,modelId:m.slug==="genjutsu-motion"?"higgsfield/genjutsu/motion-transfer/v1.0":m.modelId})),
  ...hfModelSpecs.filter(s=>s.id!=="higgsfield/genjutsu/object-swap/v1.0"&&!existingModels.some(m=>(m.slug==="genjutsu-motion"?"higgsfield/genjutsu/motion-transfer/v1.0":m.modelId)===s.id)).map((s):RavsModel=>{
  const image=s.id==="meta/muse-image-2.0/edit"||/text-to-image|image-to-image|soul|qwen|z-image|ideogram|recraft|grok-imagine-image|marketing-studio|ai-influencer/.test(s.id);
- return {slug:s.id.replace(/[^a-z0-9]+/gi,"-"),name:(s.id==="marketing-studio/image/flare"?"Marketing Studio 2.5 Flare":s.id==="marketing-studio/image/sunburst"?"Marketing Studio 2.5 Sunburst":s.name)+(/text-to-video/.test(s.id)&&!/text to video/i.test(s.name)?" · Текст → Видео":""),provider:"Higgsfield API",maker:({meta:"Meta",bytedance:"ByteDance",alibaba:"Alibaba",wan:"Alibaba",minimax:"MiniMax","kling-video":"Kling",lightricks:"Lightricks",higgsfield:"Higgsfield","higgsfield-ai":"Higgsfield","marketing-studio":"Higgsfield",xai:"xAI",ideogram:"Ideogram",recraft:"Recraft","z-image":"Z-Image"} as Record<string,string>)[s.id.split('/')[0]]||s.id.split('/')[0],modelId:s.id,kind:image?"image":museClip(s.id)||/motion-control|motion-transfer|video-edit|video-extend|restyle|object-swap/.test(s.id)?"workflow":"video",group:image?"Зураг":/motion-control/.test(s.id)?"Motion":museClip(s.id)||/video-edit|video-extend/.test(s.id)?"Видео засвар":"Видео",badge:s.verified?"API":"БАТАЛГААЖУУЛАХ",description:image?"Тайлбар, жишиг материалаар зураг бүтээх загвар.":"Тайлбар, жишиг материалаар видео бүтээх загвар.",pricingType:image?"flat":"second",creditRate:image?120:720,resolutions:["auto"],aspectRatios:["auto"],maxReferences:8};
+ return {slug:s.id.replace(/[^a-z0-9]+/gi,"-"),name:(s.id==="marketing-studio/image/flare"?"Marketing Studio 2.5 Flare":s.id==="marketing-studio/image/sunburst"?"Marketing Studio 2.5 Sunburst":s.name)+(/text-to-video/.test(s.id)&&!/text to video/i.test(s.name)?" · Текст → Видео":""),provider:"Higgsfield API",maker:({meta:"Meta",bytedance:"ByteDance",alibaba:"Alibaba",wan:"Alibaba",minimax:"MiniMax","kling-video":"Kling",lightricks:"Lightricks",higgsfield:"Higgsfield","higgsfield-ai":"Higgsfield","marketing-studio":"Higgsfield",xai:"xAI",ideogram:"Ideogram",recraft:"Recraft","z-image":"Z-Image"} as Record<string,string>)[s.id.split('/')[0]]||s.id.split('/')[0],modelId:s.id,kind:image?"image":museClip(s.id)||/motion-control|motion-transfer|video-edit|video-extend|video-extension|restyle|object-swap/.test(s.id)?"workflow":"video",group:image?"Зураг":/motion-control/.test(s.id)?"Motion":museClip(s.id)||/video-edit|video-extend|video-extension/.test(s.id)?"Видео засвар":"Видео",badge:s.verified?"API":"БАТАЛГААЖУУЛАХ",description:image?"Тайлбар, жишиг материалаар зураг бүтээх загвар.":"Тайлбар, жишиг материалаар видео бүтээх загвар.",pricingType:image?"flat":"second",creditRate:image?120:720,resolutions:["auto"],aspectRatios:["auto"],maxReferences:8};
  })].map(enrichModel);
 
 export const getModel = (slug: string) => models.find((model) => model.slug === slug);
@@ -306,6 +313,18 @@ export function buildProviderInput(model:RavsModel,raw:Record<string,unknown>){
  if(!model.apiVerified)throw new Error(model.apiReason||"Энэ загварын API холболтыг баталгаажуулж байна.");
  const extra=objectValue(raw.modelOptions);
  const limits=referenceLimits(model.modelId);
+ if(magi25(model.modelId)){
+  if(raw.audioUrl||raw.audioUrls||extra.audio_urls||extra.video_urls||raw.video_url||raw.image_urls)
+   throw new Error("Жишиг файлыг зориулалтын хэсгээр оруулна уу.");
+  if(model.modelId.endsWith("/text-to-video")&&(raw.imageUrl||raw.videoUrl||raw.videoUrls||Array.isArray(raw.referenceUrls)&&raw.referenceUrls.length))
+   throw new Error("Зураг, клип ашиглах бол жишиг горимыг сонгоно уу.");
+  if(magiSource(model.modelId)){
+   if(model.modelId.endsWith("/video-edit")&&(raw.duration!==undefined||extra.duration!==undefined))
+    throw new Error("Засварын хугацааг эх клипээс авна.");
+   if(raw.aspectRatio&&raw.aspectRatio!=="auto"||extra.aspect_ratio!==undefined)
+    throw new Error("Кадрын харьцааг эх клипээс авна.");
+  }
+ }
  if(wanClip(model.modelId)){
   const edit=model.modelId.endsWith("/video-edit");
   if(edit&&raw.duration!==undefined&&raw.duration!==-1)
@@ -328,7 +347,7 @@ export function buildProviderInput(model:RavsModel,raw:Record<string,unknown>){
    throw new Error(sourceClip(model.modelId)||limits?"Нэмэлт видео, дуу энэ горимд дэмжигдэхгүй.":"Энэ горим зөвхөн зураг авна.");
   for(const value of [...(raw.imageUrl?[raw.imageUrl]:[]),...others]){
    const parsed=url(value);
-   if(!parsed||!parsed.startsWith("https://")||new URL(parsed).username||new URL(parsed).password)
+   if(!parsed||magi25(model.modelId)&&parsed.length>8192||!parsed.startsWith("https://")||new URL(parsed).username||new URL(parsed).password)
     throw new Error("Жишиг зургийн HTTPS холбоос буруу байна.");
   }
  }
@@ -342,14 +361,15 @@ export function buildProviderInput(model:RavsModel,raw:Record<string,unknown>){
     throw new Error(`1–${limits.count} жишиг клипийг тус бүрд нь баталгаажуулна уу.`);
    videoList=list.map(value=>{
     const parsed=url(value);
-    if(!parsed||!parsed.startsWith("https://")||new URL(parsed).username||new URL(parsed).password)
+    if(!parsed||magi25(model.modelId)&&parsed.length>8192||!parsed.startsWith("https://")||new URL(parsed).username||new URL(parsed).password)
      throw new Error("Жишиг видеоны холбоос буруу байна.");
     return parsed;
    });
    if(new Set(videoList).size!==videoList.length)throw new Error("Жишиг клип давхардсан байна.");
   }
-  if(raw.videoUrl&&(!video||!video.startsWith("https://")||typeof raw.clipToken!=="string"||!raw.clipToken))
+  if(raw.videoUrl&&(!video||magi25(model.modelId)&&(video.length>8192||new URL(video).username||new URL(video).password)||!video.startsWith("https://")||typeof raw.clipToken!=="string"||!raw.clipToken))
    throw new Error("Жишиг видеог өөрийн файлаас бэлтгэнэ үү.");
+  if(magiSource(model.modelId)&&!videoList.length)throw new Error("Эх видео бэлтгэнэ үү.");
   if(!image&&!refs.length&&!videoList.length)throw new Error("Жишиг зураг эсвэл видео оруулна уу.");
   if(raw.video_urls||raw.audio_urls||extra.video_url||extra.audio_url)
    throw new Error("Жишиг видеог клип бэлтгэх хэсгээр оруулна уу.");
