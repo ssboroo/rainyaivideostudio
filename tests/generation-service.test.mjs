@@ -419,3 +419,29 @@ test('MAGI-2.5 text always quotes the final account USD without subtracting savi
   {idempotencyKey:'magi-25-text',maxCredits:1000});
  assert.equal(rows[0].costCredits,Math.ceil(.4*3900*1.9/(100000/12000)));
 });
+
+test('Muse extension binds proofs to source then references and checks all seconds before pricing',async()=>{
+ const {issueClipProof}=await tsImport('../lib/clip-proof.ts',{parentURL:import.meta.url});
+ const old=process.env.SESSION_SECRET;process.env.SESSION_SECRET='testing-secret-0123456789-hmac-security-key';
+ try{
+  const {service,deps,calls,rows}=fixture();
+  const urls=Array.from({length:6},(_,i)=>'https://cdn.example.org/'+i+'.mp4');
+  const clipToken=urls.map(url=>issueClipProof('user-a',url,5));
+  const raw={modelSlug:'meta-muse-video-2-0-extend',prompt:'continue',videoUrl:urls[0],videoUrls:urls.slice(1),clipToken,duration:8};
+  const options={idempotencyKey:'muse-extend-six',maxCredits:9000};
+  const quotes=[];
+  deps.estimateMuse=async(id,input)=>{quotes.push(input);return {usd:'1.10'};};
+  for(const invalid of [clipToken.toReversed(),clipToken.with(0,issueClipProof('user-b',urls[0],5)),
+    clipToken.with(5,issueClipProof('user-b',urls[5],5)),clipToken.with(1,issueClipProof('user-a',urls[1],3.99)),
+    clipToken.with(0,issueClipProof('user-a',urls[0],5.01))])
+   await assert.rejects(service.create('user-a',{...raw,clipToken:invalid},options));
+  assert.equal(quotes.length,0);
+  await assert.rejects(service.create('user-a',raw,{...options,maxCredits:1}),{status:409});
+  assert.equal(calls.reserves,0);
+  await service.create('user-a',raw,options);
+  assert.equal(quotes.length,2);assert.equal(calls.submits,1);
+  assert.deepEqual(quotes[1],rows[0].input);
+  assert.equal(quotes[1].video_url,urls[0]);assert.deepEqual(quotes[1].video_urls,urls.slice(1));
+  assert.equal(quotes[1].clipToken,undefined);assert.equal(quotes[1].duration,8);
+ }finally{if(old===undefined)delete process.env.SESSION_SECRET;else process.env.SESSION_SECRET=old;}
+});

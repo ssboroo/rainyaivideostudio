@@ -131,3 +131,23 @@ test('MAGI-2 requires the first frame or a bounded image guide set',()=>{
  assert.equal(buildProviderInput(text,{prompt:'a'.repeat(15000),modelOptions:{seed:4294967295}}).seed,4294967295);
  assert.throws(()=>buildProviderInput(text,{prompt:'a'.repeat(15001)}));
 });
+
+test('Muse Extend keeps its source separate from up to five ordered references',()=>{
+ const m=model('meta/muse-video-2.0/extend');
+ const videoUrl='https://cdn.example.org/source.mp4';
+ const videoUrls=Array.from({length:5},(_,i)=>'https://cdn.example.org/'+i+'.mp4');
+ const clipToken=Array(6).fill('proof');
+ const raw={prompt,videoUrl,videoUrls,clipToken,imageUrl};
+ const out=buildProviderInput(m,raw);
+ assert.equal(out.video_url,videoUrl);
+ assert.deepEqual(out.video_urls,videoUrls);
+ assert.deepEqual(out.image_urls,[imageUrl]);
+ assert.equal(out.clipToken,undefined);
+ assert.equal(buildProviderInput(m,{prompt,videoUrl}).video_urls,undefined);
+ for(const bad of [{videoUrl:''},{videoUrl:'http://example.org/source.mp4'},
+  {videoUrls:videoUrls.with(2,videoUrl)},{videoUrls:videoUrls.with(2,videoUrls[0])},
+  {videoUrls:[...videoUrls,last],clipToken:[...clipToken,'proof']},
+  {clipToken:clipToken.slice(1)},{modelOptions:{video_urls:videoUrls}},{audioUrls:[last]}])
+   assert.throws(()=>buildProviderInput(m,{...raw,...bad}));
+ assert.throws(()=>buildProviderInput(model('meta/muse-video-2.0/edit'),raw));
+});
