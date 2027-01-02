@@ -218,6 +218,7 @@ export const magiSource=(id:string)=>magi25(id)&&id.includes("/video-");
 export const magiModel=(id:string)=>magi25(id)||/^sand\/magi-2\/(text|image|reference)-to-video$/.test(id);
 export const magiEstimate=(id:string,requested:unknown)=>magiModel(id)&&(id!=="sand/magi-2/text-to-video"||requested===true);
 const framePair=(id:string)=>id==="sand/magi-2.5/image-to-video"||id==="sand/magi-2/image-to-video"||id==="kling-video/v4.5-preview/image-to-video"||/^bytedance\/seedance-2\.6\/(flash\/)?image-to-video$/.test(id);
+export const museExtend=(id:string)=>id==="meta/muse-video-2.0/extend";
 export const museReference=(id:string)=>id==="meta/muse-video-2.0/reference-to-video";
 export const wanReference=(id:string)=>id==="alibaba/happy-wan/reference-to-video"||id==="alibaba/happy-wan-prime/reference-to-video";
 export const needsWanEstimate=(id:string,input:Record<string,unknown>)=>
@@ -226,6 +227,8 @@ export const referenceLimits=(id:string)=>wanReference(id)?{count:10,min:1,total
  id==="sand/magi-2.5/video-edit"?{count:1,min:2,total:30 as const}:
  id==="sand/magi-2.5/video-extension"||id==="sand/magi-2.5/reference-to-video"?{count:10,min:2,total:30 as const}:
  id==="sand/magi-2/reference-to-video"?{count:5,min:2,total:30 as const}:
+ // Muse extension has one separate source plus up to five references.
+ museExtend(id)?{count:6,min:4,total:30 as const}:
  museReference(id)?{count:5,min:4,total:30 as const}:null;
 export const museClip=(id:string)=>id==="meta/muse-video-2.0/edit"||id==="meta/muse-video-2.0/extend";
 export const seedClip=(id:string)=>/^bytedance\/seedance-2\.6\/(flash\/)?video-(edit|extend)$/.test(id);
@@ -352,25 +355,29 @@ export function buildProviderInput(model:RavsModel,raw:Record<string,unknown>){
   }
  }
  const image=url(raw.imageUrl),video=url(raw.videoUrl),refs=urls(raw.referenceUrls,model.maxReferences||8);
- let videoList=video?[video]:[];
+ const extension=museExtend(model.modelId);
+ if(extension&&(!video||!video.startsWith("https://")||new URL(video).username||new URL(video).password))
+  throw new Error("Сунгах эх клипээ оруулна уу.");
+ let videoList=video&&!extension?[video]:[];
  if(limits){
   if(raw.videoUrls!==undefined){
    const list=raw.videoUrls,proofs=raw.clipToken;
-   if(raw.videoUrl||!Array.isArray(list)||list.length<1||list.length>limits.count||
-      !Array.isArray(proofs)||proofs.length!==list.length||proofs.some(t=>typeof t!=="string"||!t))
-    throw new Error(`1–${limits.count} жишиг клипийг тус бүрд нь баталгаажуулна уу.`);
+   const max=extension?limits.count-1:limits.count;
+   if((!extension&&raw.videoUrl)||!Array.isArray(list)||list.length<1||list.length>max||
+      !Array.isArray(proofs)||proofs.length!==list.length+(extension?1:0)||proofs.some(t=>typeof t!=="string"||!t))
+    throw new Error(`1–${max} жишиг клипийг тус бүрд нь баталгаажуулна уу.`);
    videoList=list.map(value=>{
     const parsed=url(value);
     if(!parsed||magi25(model.modelId)&&parsed.length>8192||!parsed.startsWith("https://")||new URL(parsed).username||new URL(parsed).password)
      throw new Error("Жишиг видеоны холбоос буруу байна.");
     return parsed;
    });
-   if(new Set(videoList).size!==videoList.length)throw new Error("Жишиг клип давхардсан байна.");
+   if(new Set(videoList).size!==videoList.length||(extension&&video&&videoList.includes(video)))throw new Error("Жишиг клип давхардсан байна.");
   }
-  if(raw.videoUrl&&(!video||magi25(model.modelId)&&(video.length>8192||new URL(video).username||new URL(video).password)||!video.startsWith("https://")||typeof raw.clipToken!=="string"||!raw.clipToken))
+  if(!extension&&raw.videoUrl&&(!video||magi25(model.modelId)&&(video.length>8192||new URL(video).username||new URL(video).password)||!video.startsWith("https://")||typeof raw.clipToken!=="string"||!raw.clipToken))
    throw new Error("Жишиг видеог өөрийн файлаас бэлтгэнэ үү.");
   if(magiSource(model.modelId)&&!videoList.length)throw new Error("Эх видео бэлтгэнэ үү.");
-  if(!image&&!refs.length&&!videoList.length)throw new Error("Жишиг зураг эсвэл видео оруулна уу.");
+  if(!extension&&!image&&!refs.length&&!videoList.length)throw new Error("Жишиг зураг эсвэл видео оруулна уу.");
   if(raw.video_urls||raw.audio_urls||extra.video_url||extra.audio_url)
    throw new Error("Жишиг видеог клип бэлтгэх хэсгээр оруулна уу.");
  }

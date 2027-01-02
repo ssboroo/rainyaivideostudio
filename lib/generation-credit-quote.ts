@@ -1,7 +1,7 @@
 import {liveProviderCostUsd} from "./higgsfield-live-feed.ts";
 import {ownsImageUpload} from "./image-upload-proof";
 import {wanClipPrice} from "./wan-clip-price.ts";
-import {magi25,magiSource,referenceLimits,needsWanEstimate,wanReference,magiModel,needsMuseEstimate,museReference,seedClip,type RavsModel} from "./models.ts";
+import {magi25,magiSource,referenceLimits,needsWanEstimate,wanReference,magiModel,needsMuseEstimate,museExtend,museReference,seedClip,type RavsModel} from "./models.ts";
 import {estimateCredits} from "./model-credit-estimate.ts";
 import {readClipProof} from "./clip-proof.ts";
 import {creditsForUsd,PricingUnavailableError} from "./api-pricing.ts";
@@ -45,11 +45,14 @@ export function quoteFinalSeconds(seconds:number){
 // Never use client duration metadata. Every proof must match its URL in order.
 function verifiedReferences(userId:string,id:string,input:Record<string,unknown>,token:unknown){
  const limits=referenceLimits(id);
- const videos=input.video_urls;
+ const extension=museExtend(id);
+ const refs=input.video_urls;
+ if(extension&&refs!==undefined&&!Array.isArray(refs))throw new PricingUnavailableError("Жишиг клипийн жагсаалт буруу байна.");
+ const videos=extension?[input.video_url,...(Array.isArray(refs)?refs:[])]:refs;
  const proofs=Array.isArray(token)?token:[token];
  if(!limits||!Array.isArray(videos)||!videos.length||videos.length>limits.count||
     videos.length!==proofs.length||new Set(videos).size!==videos.length||
-    input.video_url!==undefined||input.audio_urls!==undefined)
+    (!extension&&input.video_url!==undefined)||input.audio_urls!==undefined)
   throw new PricingUnavailableError("Жишиг клип бүрийг тусад нь баталгаажуулна уу.");
  let seconds=0;
  for(const [i,video] of videos.entries()){
@@ -64,7 +67,7 @@ function verifiedReferences(userId:string,id:string,input:Record<string,unknown>
 export async function quoteMuse(userId:string|null,model:RavsModel,input:Record<string,unknown>,token:unknown,
  estimate:(id:string,input:Record<string,unknown>)=>Promise<Record<string,unknown>>){
  if(!userId||!model.apiVerified||!needsMuseEstimate(model.modelId,input))throw new PricingUnavailableError("Нэвтэрч загвараа шалгана уу.");
- const reference=museReference(model.modelId);
+ const reference=museReference(model.modelId)||museExtend(model.modelId);
  const seconds=reference?verifiedReferences(userId,model.modelId,input,token):readClipProof(token,userId,input.video_url);
  if(seconds===null||seconds<4||(!reference&&(input.video_urls!==undefined||input.audio_urls!==undefined)))
   throw new PricingUnavailableError("Өөрийн 4–30 секундийн эх клипийг дахин бэлтгэнэ үү.");

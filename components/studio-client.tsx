@@ -36,7 +36,7 @@ import { modelFamilyName, modelVariantLabel } from "@/lib/model-families";
 import { ModelExamples } from "@/components/model-examples";
 import {KlingFinalize} from "./kling-finalize";
 import {quoteDeadline} from "@/lib/quote-window";
-import {magi25,magiSource,wanClip,wanReference,referenceLimits,magiModel,museReference,museClip,seedClip} from "@/lib/models";
+import {magi25,magiSource,museExtend,wanClip,wanReference,referenceLimits,magiModel,museReference,museClip,seedClip} from "@/lib/models";
 import { YouTubeGenjutsuSource } from "@/components/youtube-genjutsu-source";
 import { EconomyModelChoices } from "@/components/economy-model-choices";
 import { buildProviderInput, getModel, models, type ModelKind, type RavsModel } from "@/lib/models";
@@ -137,9 +137,10 @@ export function StudioClient() {
   const totalSeconds=clips.reduce((sum,c)=>sum+c.seconds,0);
   const referenceMode=referenceLimits(model.modelId);
   const isMagi25=magi25(model.modelId);
-  const sourceRequired=magiSource(model.modelId);
+  const museExtension=museExtend(model.modelId);
+  const sourceRequired=magiSource(model.modelId)||museExtension;
   const magiEdit=sourceRequired&&model.modelId.endsWith("/video-edit");
-  const extending=sourceRequired&&!magiEdit;
+  const extending=sourceRequired&&!magiEdit&&!museExtension;
   const direction=modelOptions.extension_mode==="backward"?"backward":"forward";
   const providerOptions=extending?{...modelOptions,extension_mode:direction}:modelOptions;
   const multi=!!referenceMode&&(sourceRequired||useReferenceVideo);
@@ -154,7 +155,11 @@ export function StudioClient() {
   const [imageProofs,setImageProofs]=useState<Record<string,string>>({});
   const mediaFields=magi||wan||wanPrice?{accountQuote:true,imageProofs:[imageUrl,...refs].filter(Boolean).map(url=>imageProofs[url])}:{};
   const remaining=referenceMode?Math.floor((referenceMode.total-totalSeconds)*1000)/1000:0;
-  const clipFields=multi?{videoUrl:"",videoUrls:clips.map(c=>c.url),clipToken:clips.map(c=>c.proof)}:{videoUrl,clipToken};
+  const clipFields=museExtension?{
+    videoUrl:clips[0]?.url??"",
+    videoUrls:clips.length>1?clips.slice(1).map(c=>c.url):undefined,
+    clipToken:clips.length>1?clips.map(c=>c.proof):clips[0]?.proof
+  }:multi?{videoUrl:"",videoUrls:clips.map(c=>c.url),clipToken:clips.map(c=>c.proof)}:{videoUrl,clipToken};
   function updateClips(next:typeof clips){
     setClips(next);requestPrice(null);setConfirmedQuote(null);
   }
@@ -640,12 +645,12 @@ export function StudioClient() {
                     setReferenceVideo(event.target.checked);setClips([]);setVideoUrl("");setClipSeconds(null);setClipToken("");
                     requestPrice(null);setConfirmedQuote(null);
                   }}/> Жишиг видео нэмэх</label>}
-                {sourceRequired?<p>{magiEdit?"Нэг эх клип сонгоно.":"Эхний клипийг сунгана. Дараагийн 9 хүртэлх клипийг жишиг болгон ашиглана."} Хүсвэл 50 хүртэл зураг нэмнэ.</p>:<p>{referenceMode.count} хүртэл клипийг дангаар нь эсвэл {model.maxReferences} хүртэл зурагтай хослуулж болно. {museReference(model.modelId)&&"Тайлбартаа @Video1, @Image1 гэж заагаарай."}</p>}
+                {museExtension?<p>Эхний клипийг сунгана. Дараа нь 5 хүртэл жишиг клип нэмж болно. Эх клипийн харьцаа хадгалагдаж, зөвхөн шинэ хэсэг гарна.</p>:sourceRequired?<p>{magiEdit?"Нэг эх клип сонгоно.":"Эхний клипийг сунгана. Дараагийн 9 хүртэлх клипийг жишиг болгон ашиглана."} Хүсвэл 50 хүртэл зураг нэмнэ.</p>:<p>{referenceMode.count} хүртэл клипийг дангаар нь эсвэл {model.maxReferences} хүртэл зурагтай хослуулж болно. {museReference(model.modelId)&&"Тайлбартаа @Video1, @Image1 гэж заагаарай."}</p>}
                 {multi&&<>
                   <p role="status">{clips.length}/{referenceMode.count} клип · {Number(totalSeconds.toFixed(3))}/{referenceMode.total} сек · Клип бүр {referenceMode.min} секундээс багагүй байна.</p>
                   {clips.map((clip,i)=><div key={clip.url} style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
-                    <video src={clip.url} controls playsInline preload="metadata" width={112} aria-label={`Жишиг видео ${i+1}`}/>
-                    <span>{sourceRequired&&i===0?"Эх клип":`@Video${i+1}`} · {clip.seconds} сек</span>
+                    <video src={clip.url} controls playsInline preload="metadata" width={112} aria-label={sourceRequired&&i===0?"Эх клип":`Жишиг видео ${museExtension?i:i+1}`}/>
+                    <span>{sourceRequired&&i===0?"Эх клип":museExtension?`Жишиг ${i}`:`@Video${i+1}`} · {clip.seconds} сек</span>
                     {i>0&&<button type="button" className="ghost" disabled={busy||uploading} onClick={()=>{
                       const next=[...clips];[next[i-1],next[i]]=[next[i],next[i-1]];updateClips(next);
                     }}>Урагшлуулах</button>}
@@ -684,7 +689,7 @@ export function StudioClient() {
                   onClick={()=>{setConfirmedQuote(null);requestPrice({key:quoteKey});}}>{isMagi25?"MAGI-2.5":"MAGI-2"} · Үнэ шалгах</button>
               </div>}
               {museSource&&<div className="serviceState">
-                <p>{referenceMode?"Жишиг видеоны хөдөлгөөнөөс юуг ашиглахаа бичээрэй.":model.modelId.endsWith("/extend")?"Харьцаа эх видеотой адил байна. Зөвхөн шинэ хэсэг гарна.":"Эх видеоны өөрчлөх хэсгийг тайлбарлана уу."} 4–30 секундийн клип, 20 хүртэл жишиг зураг ашиглана.</p>
+                <p>{museExtension?"Нэмэх хэсгийн хөдөлгөөн, үйл явдлыг тайлбарлана уу.":referenceMode?"Жишиг видеоны хөдөлгөөнөөс юуг ашиглахаа бичээрэй.":model.modelId.endsWith("/extend")?"Харьцаа эх видеотой адил байна. Зөвхөн шинэ хэсэг гарна.":"Эх видеоны өөрчлөх хэсгийг тайлбарлана уу."} 4–30 секундийн клип, 20 хүртэл жишиг зураг ашиглана.</p>
                 <p>Үнэ шалгахад тайлбар, файлын холбоосыг Higgsfield-д илгээнэ. Кредит суутгахгүй.</p>
                 <button type="button" className="ytClipToGenjutsu" disabled={clipPending||!prompt.trim()||uploading}
                   onClick={()=>{setConfirmedQuote(null);requestPrice({key:quoteKey});}}>Muse · Үнэ шалгах</button>
